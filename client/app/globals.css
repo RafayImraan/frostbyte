@@ -1,4 +1,4 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -755,5 +755,39 @@ html.theme-light .theme-toggle-knob {
   100% {
     opacity: 0.2;
     filter: brightness(0.9);
+  }
+}
+
+.skip-to-content {
+  position: absolute;
+  z-index: 100;
+  transform: translateY(-120%);
+  background: white;
+  color: #020617;
+  padding: 0.75rem 1.5rem;
+  border-radius: 0 0 0.5rem 0;
+  font-weight: 600;
+  font-size: 0.875rem;
+  transition: transform 200ms ease;
+}
+
+.skip-to-content:focus {
+  transform: translateY(0);
+}
+
+*:focus-visible {
+  outline: 2px solid #39ffb4;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

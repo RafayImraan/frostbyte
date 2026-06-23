@@ -1,11 +1,19 @@
-const API_BASE = "https://frostbyte-two.vercel.app";
+const API_BASE_DEFAULT = "https://frostbyte-two.vercel.app";
 const FEED_REFRESH_MINUTES = 5;
-const HISTORY_SCAN_LIMIT = 20;
 const lastScanAt = {};
 const MIN_SCAN_INTERVAL_MS = 12000;
 
+async function getApiBase() {
+  return new Promise((resolve) => {
+    chrome.storage.sync.get(["apiBase"], (data) => {
+      resolve(data.apiBase || API_BASE_DEFAULT);
+    });
+  });
+}
+
 async function scanPage(payload) {
-  const response = await fetch(`${API_BASE}/scan-page`, {
+  const base = await getApiBase();
+  const response = await fetch(`${base}/scan-page`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -18,7 +26,8 @@ async function scanPage(payload) {
 
 async function pollScan(scanId) {
   try {
-    const response = await fetch(`${API_BASE}/scan/${scanId}`);
+    const base = await getApiBase();
+    const response = await fetch(`${base}/scan/${scanId}`);
     if (!response.ok) return null;
     return response.json();
   } catch (error) {
@@ -27,7 +36,8 @@ async function pollScan(scanId) {
 }
 
 async function scanUrl(payload) {
-  const response = await fetch(`${API_BASE}/scan-url`, {
+  const base = await getApiBase();
+  const response = await fetch(`${base}/scan-url`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -70,8 +80,9 @@ function safeRuntimeMessage(payload) {
 
 async function refreshFeeds() {
   try {
-    await fetch(`${API_BASE}/feeds/refresh`, { method: "POST" });
-    const response = await fetch(`${API_BASE}/feeds/status`);
+    const base = await getApiBase();
+    await fetch(`${base}/feeds/refresh`, { method: "POST" });
+    const response = await fetch(`${base}/feeds/status`);
     if (response.ok) {
       const status = await response.json();
       chrome.storage.local.set({ feedStatus: status });
@@ -79,30 +90,6 @@ async function refreshFeeds() {
   } catch (error) {
     // ignore refresh failures
   }
-}
-
-async function scanHistory() {
-  return new Promise((resolve) => {
-    chrome.history.search({ text: "", maxResults: 100, startTime: Date.now() - 7 * 24 * 60 * 60 * 1000 }, async (items) => {
-      const urls = Array.from(new Set(items.map((item) => item.url).filter((url) => url && url.startsWith("http")))).slice(0, HISTORY_SCAN_LIMIT);
-      let highRisk = 0;
-      const risky = [];
-      for (const url of urls) {
-        try {
-          const result = await scanUrl({ url });
-          if (result.risk_level === "High") {
-            highRisk += 1;
-            risky.push({ url, score: result.scam_probability });
-          }
-        } catch (error) {
-          // ignore failed history scans
-        }
-      }
-      const summary = { scanned: urls.length, highRisk, risky: risky.slice(0, 5) };
-      chrome.storage.local.set({ historyScanSummary: summary });
-      resolve(summary);
-    });
-  });
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -120,12 +107,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "LOCAL_SCAN_RESULT") {
     const tabId = sender.tab ? sender.tab.id : "global";
     storeScanForTab(tabId, message.result);
-    return;
-  }
-  if (message.type === "SCAN_HISTORY") {
-    scanHistory().then((summary) => {
-      safeRuntimeMessage({ type: "HISTORY_SCAN_DONE", summary });
-    });
     return;
   }
   if (message.type === "REQUEST_SCAN" || message.type === "FORCE_SCAN") {

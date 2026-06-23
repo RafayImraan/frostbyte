@@ -201,7 +201,24 @@ function highlightPage(phrases) {
     const text = node.nodeValue;
     if (!text || !regex.test(text)) return;
     const span = document.createElement("span");
-    span.innerHTML = text.replace(regex, `<mark class="cyber-highlight">$1</mark>`);
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+    let match;
+    regex.lastIndex = 0;
+    while ((match = regex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        fragment.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const mark = document.createElement("mark");
+      mark.className = "cyber-highlight";
+      mark.textContent = match[0];
+      fragment.appendChild(mark);
+      lastIndex = regex.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+    span.appendChild(fragment);
     node.parentNode.replaceChild(span, node);
   });
 
@@ -262,52 +279,274 @@ function showInterventionPanel(result, options = {}) {
   overlay.style.justifyContent = "center";
   overlay.style.padding = "20px";
 
-  const points = (result.manipulation_map?.pressure_points || []).slice(0, 3)
-    .map((point) => `<div style="padding:10px 12px;border:1px solid rgba(51,65,85,1);border-radius:14px;background:#0f172a;margin-top:8px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:0.18em;color:#fda4af;">${point.label}</div><div style="margin-top:6px;font-size:13px;color:white;">${point.trigger}</div><div style="margin-top:6px;font-size:12px;color:#94a3b8;">${point.meaning}</div></div>`)
-    .join("");
+  function safeText(value) {
+    return document.createTextNode(value || "");
+  }
 
-  const path = (result.impact_forecast?.escalation_path || []).slice(0, 4)
-    .map((step, index) => `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;"><div style="min-width:24px;height:24px;border-radius:999px;background:rgba(244,63,94,0.18);color:#fecdd3;display:flex;align-items:center;justify-content:center;font-size:12px;">${index + 1}</div><div style="font-size:13px;color:#e2e8f0;">${step}</div></div>`)
-    .join("");
+  const panel = document.createElement("div");
+  panel.style.width = "min(760px,100%)";
+  panel.style.borderRadius = "28px";
+  panel.style.border = "1px solid rgba(51,65,85,1)";
+  panel.style.background = "linear-gradient(180deg,#0f172a 0%,#020617 100%)";
+  panel.style.color = "white";
+  panel.style.boxShadow = "0 20px 60px rgba(0,0,0,0.45)";
+  panel.style.overflow = "hidden";
 
-  overlay.innerHTML = `
-    <div style="width:min(760px,100%);border-radius:28px;border:1px solid rgba(51,65,85,1);background:linear-gradient(180deg,#0f172a 0%,#020617 100%);color:white;box-shadow:0 20px 60px rgba(0,0,0,0.45);overflow:hidden;">
-      <div style="padding:20px 22px;border-bottom:1px solid rgba(51,65,85,1);background:radial-gradient(circle at top right, rgba(34,211,238,0.15), transparent 35%), radial-gradient(circle at top left, rgba(244,63,94,0.18), transparent 30%);">
-        <div style="font-size:11px;letter-spacing:0.26em;text-transform:uppercase;color:#22d3ee;">CyberShield Intervention</div>
-        <div style="margin-top:10px;font-size:28px;font-weight:700;">${result.threat_casefile?.archetype || "Suspicious Scam Pattern"}</div>
-        <div style="margin-top:8px;font-size:14px;color:#cbd5e1;">${result.impact_forecast?.intervention_message || "Pause before proceeding. This page shows scam indicators."}</div>
-      </div>
-      <div style="padding:22px;display:grid;grid-template-columns:1.1fr 0.9fr;gap:18px;">
-        <div>
-          <div style="padding:16px;border-radius:20px;border:1px solid rgba(51,65,85,1);background:#0b1120;">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.18em;color:#94a3b8;">Why this is dangerous</div>
-            <div style="margin-top:10px;font-size:14px;color:#e2e8f0;">${result.threat_casefile?.next_move_prediction || "The flow is likely steering toward a sensitive action."}</div>
-            <div style="margin-top:14px;font-size:12px;color:#94a3b8;">Likely damage: ${result.impact_forecast?.likely_damage || "Unknown"}</div>
-            <div style="margin-top:6px;font-size:12px;color:#94a3b8;">Loss window: ${result.impact_forecast?.loss_window || "Unknown"}</div>
-          </div>
-          <div style="margin-top:16px;">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.18em;color:#94a3b8;">Manipulation signals</div>
-            ${points || '<div style="margin-top:10px;font-size:13px;color:#cbd5e1;">No detailed pressure points available.</div>'}
-          </div>
-        </div>
-        <div>
-          <div style="padding:16px;border-radius:20px;border:1px solid rgba(51,65,85,1);background:#0b1120;">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.18em;color:#94a3b8;">Projected attack path</div>
-            ${path || '<div style="margin-top:10px;font-size:13px;color:#cbd5e1;">No escalation path available.</div>'}
-          </div>
-          <div style="margin-top:16px;padding:16px;border-radius:20px;border:1px solid rgba(34,211,238,0.25);background:rgba(34,211,238,0.08);">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.18em;color:#67e8f9;">Safe alternative</div>
-            <div style="margin-top:8px;font-size:13px;color:#ecfeff;">${result.impact_forecast?.safe_alternative || "Use an official and trusted channel."}</div>
-          </div>
-          <div style="margin-top:18px;display:flex;gap:10px;">
-            <button id="cyber-leave" style="flex:1;padding:10px;border:none;border-radius:12px;background:#f97316;color:white;cursor:pointer;font-weight:700;">Leave Page</button>
-            <button id="cyber-review" style="flex:1;padding:10px;border:none;border-radius:12px;background:#22d3ee;color:#082f49;cursor:pointer;font-weight:700;">Review Safely</button>
-            <button id="cyber-proceed" style="flex:1;padding:10px;border:1px solid rgba(71,85,105,1);border-radius:12px;background:transparent;color:white;cursor:pointer;">Proceed Anyway</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
+  const header = document.createElement("div");
+  header.style.padding = "20px 22px";
+  header.style.borderBottom = "1px solid rgba(51,65,85,1)";
+  header.style.background = "radial-gradient(circle at top right, rgba(34,211,238,0.15), transparent 35%), radial-gradient(circle at top left, rgba(244,63,94,0.18), transparent 30%)";
+
+  const badge = document.createElement("div");
+  badge.style.fontSize = "11px";
+  badge.style.letterSpacing = "0.26em";
+  badge.style.textTransform = "uppercase";
+  badge.style.color = "#22d3ee";
+  badge.textContent = "CyberShield Intervention";
+  header.appendChild(badge);
+
+  const archEl = document.createElement("div");
+  archEl.style.marginTop = "10px";
+  archEl.style.fontSize = "28px";
+  archEl.style.fontWeight = "700";
+  archEl.textContent = result.threat_casefile?.archetype || "Suspicious Scam Pattern";
+  header.appendChild(archEl);
+
+  const msgEl = document.createElement("div");
+  msgEl.style.marginTop = "8px";
+  msgEl.style.fontSize = "14px";
+  msgEl.style.color = "#cbd5e1";
+  msgEl.textContent = result.impact_forecast?.intervention_message || "Pause before proceeding. This page shows scam indicators.";
+  header.appendChild(msgEl);
+  panel.appendChild(header);
+
+  const body = document.createElement("div");
+  body.style.padding = "22px";
+  body.style.display = "grid";
+  body.style.gridTemplateColumns = "1.1fr 0.9fr";
+  body.style.gap = "18px";
+
+  const leftCol = document.createElement("div");
+
+  const dangerBox = document.createElement("div");
+  dangerBox.style.padding = "16px";
+  dangerBox.style.borderRadius = "20px";
+  dangerBox.style.border = "1px solid rgba(51,65,85,1)";
+  dangerBox.style.background = "#0b1120";
+
+  const dangerLabel = document.createElement("div");
+  dangerLabel.style.fontSize = "11px";
+  dangerLabel.style.textTransform = "uppercase";
+  dangerLabel.style.letterSpacing = "0.18em";
+  dangerLabel.style.color = "#94a3b8";
+  dangerLabel.textContent = "Why this is dangerous";
+  dangerBox.appendChild(dangerLabel);
+
+  const nextMoveEl = document.createElement("div");
+  nextMoveEl.style.marginTop = "10px";
+  nextMoveEl.style.fontSize = "14px";
+  nextMoveEl.style.color = "#e2e8f0";
+  nextMoveEl.textContent = result.threat_casefile?.next_move_prediction || "The flow is likely steering toward a sensitive action.";
+  dangerBox.appendChild(nextMoveEl);
+
+  const damageEl = document.createElement("div");
+  damageEl.style.marginTop = "14px";
+  damageEl.style.fontSize = "12px";
+  damageEl.style.color = "#94a3b8";
+  damageEl.textContent = "Likely damage: " + (result.impact_forecast?.likely_damage || "Unknown");
+  dangerBox.appendChild(damageEl);
+
+  const lossEl = document.createElement("div");
+  lossEl.style.marginTop = "6px";
+  lossEl.style.fontSize = "12px";
+  lossEl.style.color = "#94a3b8";
+  lossEl.textContent = "Loss window: " + (result.impact_forecast?.loss_window || "Unknown");
+  dangerBox.appendChild(lossEl);
+
+  leftCol.appendChild(dangerBox);
+
+  const signalsSection = document.createElement("div");
+  signalsSection.style.marginTop = "16px";
+  const signalsLabel = document.createElement("div");
+  signalsLabel.style.fontSize = "11px";
+  signalsLabel.style.textTransform = "uppercase";
+  signalsLabel.style.letterSpacing = "0.18em";
+  signalsLabel.style.color = "#94a3b8";
+  signalsLabel.textContent = "Manipulation signals";
+  signalsSection.appendChild(signalsLabel);
+
+  const points = (result.manipulation_map?.pressure_points || []).slice(0, 3);
+  if (points.length === 0) {
+    const noPoints = document.createElement("div");
+    noPoints.style.marginTop = "10px";
+    noPoints.style.fontSize = "13px";
+    noPoints.style.color = "#cbd5e1";
+    noPoints.textContent = "No detailed pressure points available.";
+    signalsSection.appendChild(noPoints);
+  } else {
+    points.forEach((point) => {
+      const pointEl = document.createElement("div");
+      pointEl.style.padding = "10px 12px";
+      pointEl.style.border = "1px solid rgba(51,65,85,1)";
+      pointEl.style.borderRadius = "14px";
+      pointEl.style.background = "#0f172a";
+      pointEl.style.marginTop = "8px";
+
+      const pLabel = document.createElement("div");
+      pLabel.style.fontSize = "10px";
+      pLabel.style.textTransform = "uppercase";
+      pLabel.style.letterSpacing = "0.18em";
+      pLabel.style.color = "#fda4af";
+      pLabel.textContent = point.label;
+      pointEl.appendChild(pLabel);
+
+      const pTrigger = document.createElement("div");
+      pTrigger.style.marginTop = "6px";
+      pTrigger.style.fontSize = "13px";
+      pTrigger.style.color = "white";
+      pTrigger.textContent = point.trigger;
+      pointEl.appendChild(pTrigger);
+
+      const pMeaning = document.createElement("div");
+      pMeaning.style.marginTop = "6px";
+      pMeaning.style.fontSize = "12px";
+      pMeaning.style.color = "#94a3b8";
+      pMeaning.textContent = point.meaning;
+      pointEl.appendChild(pMeaning);
+
+      signalsSection.appendChild(pointEl);
+    });
+  }
+  leftCol.appendChild(signalsSection);
+  body.appendChild(leftCol);
+
+  const rightCol = document.createElement("div");
+
+  const pathBox = document.createElement("div");
+  pathBox.style.padding = "16px";
+  pathBox.style.borderRadius = "20px";
+  pathBox.style.border = "1px solid rgba(51,65,85,1)";
+  pathBox.style.background = "#0b1120";
+
+  const pathLabel = document.createElement("div");
+  pathLabel.style.fontSize = "11px";
+  pathLabel.style.textTransform = "uppercase";
+  pathLabel.style.letterSpacing = "0.18em";
+  pathLabel.style.color = "#94a3b8";
+  pathLabel.textContent = "Projected attack path";
+  pathBox.appendChild(pathLabel);
+
+  const steps = (result.impact_forecast?.escalation_path || []).slice(0, 4);
+  if (steps.length === 0) {
+    const noSteps = document.createElement("div");
+    noSteps.style.marginTop = "10px";
+    noSteps.style.fontSize = "13px";
+    noSteps.style.color = "#cbd5e1";
+    noSteps.textContent = "No escalation path available.";
+    pathBox.appendChild(noSteps);
+  } else {
+    steps.forEach((step, index) => {
+      const stepRow = document.createElement("div");
+      stepRow.style.display = "flex";
+      stepRow.style.gap = "10px";
+      stepRow.style.alignItems = "flex-start";
+      stepRow.style.marginTop = "10px";
+
+      const stepNum = document.createElement("div");
+      stepNum.style.minWidth = "24px";
+      stepNum.style.height = "24px";
+      stepNum.style.borderRadius = "999px";
+      stepNum.style.background = "rgba(244,63,94,0.18)";
+      stepNum.style.color = "#fecdd3";
+      stepNum.style.display = "flex";
+      stepNum.style.alignItems = "center";
+      stepNum.style.justifyContent = "center";
+      stepNum.style.fontSize = "12px";
+      stepNum.textContent = String(index + 1);
+      stepRow.appendChild(stepNum);
+
+      const stepText = document.createElement("div");
+      stepText.style.fontSize = "13px";
+      stepText.style.color = "#e2e8f0";
+      stepText.textContent = step;
+      stepRow.appendChild(stepText);
+
+      pathBox.appendChild(stepRow);
+    });
+  }
+  rightCol.appendChild(pathBox);
+
+  const safeBox = document.createElement("div");
+  safeBox.style.marginTop = "16px";
+  safeBox.style.padding = "16px";
+  safeBox.style.borderRadius = "20px";
+  safeBox.style.border = "1px solid rgba(34,211,238,0.25)";
+  safeBox.style.background = "rgba(34,211,238,0.08)";
+
+  const safeLabel = document.createElement("div");
+  safeLabel.style.fontSize = "11px";
+  safeLabel.style.textTransform = "uppercase";
+  safeLabel.style.letterSpacing = "0.18em";
+  safeLabel.style.color = "#67e8f9";
+  safeLabel.textContent = "Safe alternative";
+  safeBox.appendChild(safeLabel);
+
+  const safeText = document.createElement("div");
+  safeText.style.marginTop = "8px";
+  safeText.style.fontSize = "13px";
+  safeText.style.color = "#ecfeff";
+  safeText.textContent = result.impact_forecast?.safe_alternative || "Use an official and trusted channel.";
+  safeBox.appendChild(safeText);
+
+  rightCol.appendChild(safeBox);
+
+  const btnRow = document.createElement("div");
+  btnRow.style.marginTop = "18px";
+  btnRow.style.display = "flex";
+  btnRow.style.gap = "10px";
+
+  const leaveBtn = document.createElement("button");
+  leaveBtn.id = "cyber-leave";
+  leaveBtn.style.flex = "1";
+  leaveBtn.style.padding = "10px";
+  leaveBtn.style.border = "none";
+  leaveBtn.style.borderRadius = "12px";
+  leaveBtn.style.background = "#f97316";
+  leaveBtn.style.color = "white";
+  leaveBtn.style.cursor = "pointer";
+  leaveBtn.style.fontWeight = "700";
+  leaveBtn.textContent = "Leave Page";
+  btnRow.appendChild(leaveBtn);
+
+  const reviewBtn = document.createElement("button");
+  reviewBtn.id = "cyber-review";
+  reviewBtn.style.flex = "1";
+  reviewBtn.style.padding = "10px";
+  reviewBtn.style.border = "none";
+  reviewBtn.style.borderRadius = "12px";
+  reviewBtn.style.background = "#22d3ee";
+  reviewBtn.style.color = "#082f49";
+  reviewBtn.style.cursor = "pointer";
+  reviewBtn.style.fontWeight = "700";
+  reviewBtn.textContent = "Review Safely";
+  btnRow.appendChild(reviewBtn);
+
+  const proceedBtn = document.createElement("button");
+  proceedBtn.id = "cyber-proceed";
+  proceedBtn.style.flex = "1";
+  proceedBtn.style.padding = "10px";
+  proceedBtn.style.border = "1px solid rgba(71,85,105,1)";
+  proceedBtn.style.borderRadius = "12px";
+  proceedBtn.style.background = "transparent";
+  proceedBtn.style.color = "white";
+  proceedBtn.style.cursor = "pointer";
+  proceedBtn.textContent = "Proceed Anyway";
+  btnRow.appendChild(proceedBtn);
+
+  rightCol.appendChild(btnRow);
+  body.appendChild(rightCol);
+  panel.appendChild(body);
+  overlay.appendChild(panel);
 
   document.body.appendChild(overlay);
   setInteractiveState(true);
@@ -343,16 +582,62 @@ function showBanner(result) {
   banner.style.boxShadow = "0 10px 30px rgba(0,0,0,0.35)";
   banner.style.fontFamily = "system-ui, sans-serif";
   banner.style.maxWidth = "360px";
-  banner.innerHTML = `
-    <div style="font-weight:700;font-size:14px;">AI CyberShield Alert</div>
-    <div style="margin-top:6px;font-size:12px;">${result.threat_casefile?.archetype || "Suspicious Pattern"}</div>
-    <div style="margin-top:4px;font-size:12px;">Risk: <strong>${result.risk_level.toUpperCase()}</strong> | ${result.scam_probability}%</div>
-    <div style="margin-top:8px;font-size:12px;color:#e2e8f0;">${result.impact_forecast?.intervention_message || result.reasons.slice(0, 2).join(" • ")}</div>
-    <div style="margin-top:10px;display:flex;gap:8px;">
-      <button id="cyber-investigate" style="flex:1;padding:7px;border:none;border-radius:8px;background:#22d3ee;color:#082f49;cursor:pointer;font-weight:700;">Investigate</button>
-      <button id="cyber-close" style="flex:1;padding:7px;border:none;border-radius:8px;background:#0f172a;color:white;cursor:pointer;">Dismiss</button>
-    </div>
-  `;
+  const bTitle = document.createElement("div");
+  bTitle.style.fontWeight = "700";
+  bTitle.style.fontSize = "14px";
+  bTitle.textContent = "AI CyberShield Alert";
+  banner.appendChild(bTitle);
+
+  const bArchetype = document.createElement("div");
+  bArchetype.style.marginTop = "6px";
+  bArchetype.style.fontSize = "12px";
+  bArchetype.textContent = result.threat_casefile?.archetype || "Suspicious Pattern";
+  banner.appendChild(bArchetype);
+
+  const bRisk = document.createElement("div");
+  bRisk.style.marginTop = "4px";
+  bRisk.style.fontSize = "12px";
+  bRisk.innerHTML = "Risk: <strong>" + (result.risk_level || "").toUpperCase() + "</strong> | " + (result.scam_probability || 0) + "%";
+  banner.appendChild(bRisk);
+
+  const bMsg = document.createElement("div");
+  bMsg.style.marginTop = "8px";
+  bMsg.style.fontSize = "12px";
+  bMsg.style.color = "#e2e8f0";
+  bMsg.textContent = result.impact_forecast?.intervention_message || (result.reasons || []).slice(0, 2).join(" • ");
+  banner.appendChild(bMsg);
+
+  const bBtnRow = document.createElement("div");
+  bBtnRow.style.marginTop = "10px";
+  bBtnRow.style.display = "flex";
+  bBtnRow.style.gap = "8px";
+
+  const investigateBtn = document.createElement("button");
+  investigateBtn.id = "cyber-investigate";
+  investigateBtn.style.flex = "1";
+  investigateBtn.style.padding = "7px";
+  investigateBtn.style.border = "none";
+  investigateBtn.style.borderRadius = "8px";
+  investigateBtn.style.background = "#22d3ee";
+  investigateBtn.style.color = "#082f49";
+  investigateBtn.style.cursor = "pointer";
+  investigateBtn.style.fontWeight = "700";
+  investigateBtn.textContent = "Investigate";
+  bBtnRow.appendChild(investigateBtn);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.id = "cyber-close";
+  closeBtn.style.flex = "1";
+  closeBtn.style.padding = "7px";
+  closeBtn.style.border = "none";
+  closeBtn.style.borderRadius = "8px";
+  closeBtn.style.background = "#0f172a";
+  closeBtn.style.color = "white";
+  closeBtn.style.cursor = "pointer";
+  closeBtn.textContent = "Dismiss";
+  bBtnRow.appendChild(closeBtn);
+
+  banner.appendChild(bBtnRow);
 
   document.body.appendChild(banner);
   document.getElementById("cyber-close").onclick = () => banner.remove();

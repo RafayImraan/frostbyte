@@ -1,4 +1,4 @@
-﻿export type CategoryScores = {
+export type CategoryScores = {
   safe: number;
   spam: number;
   phishing: number;
@@ -74,6 +74,7 @@ const HISTORY_KEY = "cybershield-history";
 const LATEST_KEY = "cybershield-latest";
 let inMemoryLatest: AnalysisResult | null = null;
 let persistPreference: boolean = true;
+const STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function getApiBaseUrl() {
   const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
@@ -113,23 +114,47 @@ export async function fetchScan(scanId: string): Promise<AnalysisResult> {
   return normalizeResult(data);
 }
 
+function sanitizeForStorage(result: AnalysisResult): AnalysisResult {
+  return { ...result, input: "[redacted]" };
+}
+
+function isExpired(timestamp: number): boolean {
+  return Date.now() - timestamp > STORAGE_TTL_MS;
+}
+
+function getStorageMeta(): { storedAt: number } | null {
+  try {
+    const raw = localStorage.getItem(LATEST_KEY + "-meta");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function saveLatest(result: AnalysisResult, persist?: boolean) {
   if (typeof window === "undefined") return;
   if (typeof persist === "boolean") {
     persistPreference = persist;
   }
-  const shouldPersist = persistPreference;
   inMemoryLatest = result;
-  if (!shouldPersist) return;
-  localStorage.setItem(LATEST_KEY, JSON.stringify(result));
+  if (!persistPreference) return;
+  const sanitized = sanitizeForStorage(result);
+  localStorage.setItem(LATEST_KEY, JSON.stringify(sanitized));
+  localStorage.setItem(LATEST_KEY + "-meta", JSON.stringify({ storedAt: Date.now() }));
   const history = getHistory();
-  history.unshift(result);
+  history.unshift(sanitized);
   localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 50)));
 }
 
 export function getLatest(): AnalysisResult | null {
   if (typeof window === "undefined") return null;
   if (inMemoryLatest) return inMemoryLatest;
+  const meta = getStorageMeta();
+  if (meta && isExpired(meta.storedAt)) {
+    localStorage.removeItem(LATEST_KEY);
+    localStorage.removeItem(LATEST_KEY + "-meta");
+    return null;
+  }
   const raw = localStorage.getItem(LATEST_KEY);
   return raw ? normalizeResult(JSON.parse(raw)) : null;
 }

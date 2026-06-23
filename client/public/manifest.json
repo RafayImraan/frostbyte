@@ -1,0 +1,17 @@
+{
+  "name": "CyberShield",
+  "short_name": "CyberShield",
+  "description": "Real-time scam detection and intervention platform for phishing, fraud, and malicious trust workflows.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1020",
+  "theme_color": "#0a1020",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

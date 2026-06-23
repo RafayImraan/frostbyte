@@ -7,8 +7,8 @@
     "default_popup": "popup.html",
     "default_title": "AI CyberShield"
   },
-  "permissions": ["storage", "activeTab", "tabs", "alarms", "history"],
-  "host_permissions": ["https://frostbyte-two.vercel.app/*", "<all_urls>"],
+  "permissions": ["storage", "activeTab", "tabs", "alarms"],
+  "host_permissions": ["https://frostbyte-two.vercel.app/*"],
   "background": {
     "service_worker": "background.js"
   },

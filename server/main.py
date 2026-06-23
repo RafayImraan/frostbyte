@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -13,9 +14,10 @@ from typing import Dict, List, Tuple
 import httpx
 import logging
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, field_validator
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -33,15 +35,51 @@ def parse_allowed_origins() -> List[str]:
     return list(dict.fromkeys([*DEFAULT_ALLOWED_ORIGINS, *origins]))
 
 
-app = FastAPI(title="AI CyberShield API", version="0.1.0")
+API_KEY = os.getenv("API_KEY")
+EXTENSION_ID = os.getenv("EXTENSION_ID")
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
+
+app = FastAPI(title="AI CyberShield API", version="0.1.0", debug=False)
+extension_origin = rf"^chrome-extension://{re.escape(EXTENSION_ID)}$" if EXTENSION_ID else r"^chrome-extension://.*"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=parse_allowed_origins(),
-    allow_origin_regex=r"^chrome-extension://.*",
+    allow_origin_regex=extension_origin,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+request_counts: Dict[str, List[float]] = defaultdict(list)
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    client_ip = request.client.host
+    now = time.time()
+    window = 60
+    request_counts[client_ip] = [t for t in request_counts[client_ip] if now - t < window]
+    if len(request_counts[client_ip]) >= RATE_LIMIT_PER_MINUTE:
+        return JSONResponse(status_code=429, content={"detail": "Too many requests. Please slow down."})
+    request_counts[client_ip].append(now)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    if API_KEY:
+        path = request.url.path
+        if path not in ("/docs", "/openapi.json", "/redoc"):
+            auth = request.headers.get("Authorization")
+            if not auth or not auth.startswith("Bearer ") or auth.split(" ", 1)[1] != API_KEY:
+                return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+    return await call_next(request)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error("Unhandled error on %s: %s", request.url.path, exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 IS_VERCEL = os.getenv("VERCEL") == "1"
 LOCAL_DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -87,10 +125,26 @@ class AnalyzeRequest(BaseModel):
     text: str
     consent: bool | None = None
 
+    @field_validator("text")
+    @classmethod
+    def text_max_length(cls, v: str) -> str:
+        if len(v) > 10000:
+            raise ValueError("Text must not exceed 10000 characters")
+        return v
+
 
 class ScanUrlRequest(BaseModel):
     url: str
     consent: bool | None = None
+
+    @field_validator("url")
+    @classmethod
+    def url_valid(cls, v: str) -> str:
+        if len(v) > 2000:
+            raise ValueError("URL must not exceed 2000 characters")
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("URL must start with http:// or https://")
+        return v
 
 
 class ScanPageRequest(BaseModel):
@@ -98,6 +152,20 @@ class ScanPageRequest(BaseModel):
     content: str
     signals: Dict[str, object] | None = None
     consent: bool | None = None
+
+    @field_validator("url")
+    @classmethod
+    def url_valid(cls, v: str) -> str:
+        if len(v) > 2000:
+            raise ValueError("URL must not exceed 2000 characters")
+        return v
+
+    @field_validator("content")
+    @classmethod
+    def content_max_length(cls, v: str) -> str:
+        if len(v) > 50000:
+            raise ValueError("Content must not exceed 50000 characters")
+        return v
 
 
 class ReportRequest(BaseModel):
@@ -111,6 +179,13 @@ class ExplainRequest(BaseModel):
     reasons: List[str]
     risk_level: str
     scam_probability: int
+
+    @field_validator("text")
+    @classmethod
+    def text_max_length(cls, v: str) -> str:
+        if len(v) > 10000:
+            raise ValueError("Text must not exceed 10000 characters")
+        return v
 
 
 class ExplainResponse(BaseModel):
@@ -250,18 +325,19 @@ def init_db() -> None:
             """
         )
         existing = {row[1] for row in cursor.execute("PRAGMA table_info(scans)").fetchall()}
-        for column, col_type in [
-            ("threat_intel_status", "TEXT"),
-            ("scan_status", "TEXT"),
-            ("ai_provider", "TEXT"),
-            ("ai_model", "TEXT"),
-            ("highlights", "TEXT"),
-            ("confidence", "TEXT"),
-            ("behavior_signals", "TEXT"),
-            ("threat_casefile", "TEXT"),
-            ("manipulation_map", "TEXT"),
-            ("impact_forecast", "TEXT"),
-        ]:
+        SCHEMA_MIGRATIONS = {
+            "threat_intel_status": "TEXT",
+            "scan_status": "TEXT",
+            "ai_provider": "TEXT",
+            "ai_model": "TEXT",
+            "highlights": "TEXT",
+            "confidence": "TEXT",
+            "behavior_signals": "TEXT",
+            "threat_casefile": "TEXT",
+            "manipulation_map": "TEXT",
+            "impact_forecast": "TEXT",
+        }
+        for column, col_type in SCHEMA_MIGRATIONS.items():
             if column not in existing:
                 cursor.execute(f"ALTER TABLE scans ADD COLUMN {column} {col_type}")
         conn.commit()

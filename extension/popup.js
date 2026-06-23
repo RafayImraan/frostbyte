@@ -1,4 +1,4 @@
-﻿function formatFeeds(statusMap) {
+function formatFeeds(statusMap) {
   if (!statusMap) return "--";
   const entries = Object.entries(statusMap);
   return entries.map(([key, value]) => `${key}: ${value}`).join(" | ");
@@ -140,13 +140,11 @@ chrome.runtime.onMessage.addListener((message) => {
     document.getElementById("status").textContent = `Scan error: ${message.error}`;
   }
   if (message.type === "HISTORY_SCAN_DONE") {
-    const summary = message.summary;
-    if (!summary) return;
-    document.getElementById("history-summary").textContent = `Scanned ${summary.scanned} sites, High risk: ${summary.highRisk}`;
+    // History scanning is disabled for privacy.
   }
 });
 
-chrome.storage.local.get(["feedStatus", "historyScanSummary"], (data) => {
+chrome.storage.local.get(["feedStatus"], (data) => {
   if (data.feedStatus && data.feedStatus.openphish_last_updated) {
     const ts = data.feedStatus.openphish_last_updated * 1000;
     const agoMinutes = Math.max(0, Math.floor((Date.now() - ts) / 60000));
@@ -158,8 +156,5 @@ chrome.storage.local.get(["feedStatus", "historyScanSummary"], (data) => {
   } else if (data.feedStatus && data.feedStatus.feeds_disabled) {
     document.getElementById("feed-updated").textContent = "--";
     document.getElementById("status").textContent = "Community feeds disabled.";
-  }
-  if (data.historyScanSummary) {
-    document.getElementById("history-summary").textContent = `Scanned ${data.historyScanSummary.scanned} sites, High risk: ${data.historyScanSummary.highRisk}`;
   }
 });
