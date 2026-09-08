@@ -38,7 +38,7 @@ function updatePopup(result) {
   meter.style.width = `${pct}%`;
 
   const reasons = document.getElementById("reasons");
-  reasons.innerHTML = "";
+  reasons.replaceChildren();
   result.reasons.slice(0, 4).forEach((reason) => {
     const li = document.createElement("li");
     li.textContent = `- ${reason}`;
@@ -65,7 +65,7 @@ function loadCurrentTabScan() {
     const tabId = tabs[0]?.id;
     currentTabId = tabId ?? null;
     if (tabId) {
-      chrome.runtime.sendMessage({ type: "REQUEST_SCAN", tabId });
+      chrome.runtime.sendMessage({ type: "FORCE_SCAN", tabId });
     }
     chrome.storage.local.get(["latestScanByTab"], (data) => {
       const latest = data.latestScanByTab || {};
@@ -97,21 +97,19 @@ document.getElementById("report-admin").addEventListener("click", async () => {
   if (!window.__latestReport) return;
   await navigator.clipboard.writeText(window.__latestReport);
   if (window.__latestUrl) {
-    fetch("https://frostbyte-two.vercel.app/report", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: window.__latestUrl, source: "extension" }),
-    }).catch(() => {});
+    chrome.storage.sync.get(["apiBase"], async (data) => {
+      const base = data.apiBase || "https://frostbyte-two.vercel.app";
+      fetch(`${base}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: window.__latestUrl, source: "extension" }),
+      }).catch(() => {});
+    });
   }
   document.getElementById("status").textContent = "Report sent to admin";
 });
 
-document.getElementById("scan-history").addEventListener("click", () => {
-  document.getElementById("history-summary").textContent = "Scanning browser history...";
-  chrome.runtime.sendMessage({ type: "SCAN_HISTORY" });
-});
-
-chrome.storage.sync.get(["autoBlock", "theme"], (data) => {
+document.getElementById("report-admin").addEventListener("click", async () => {
   const autoBlock = Boolean(data.autoBlock);
   document.getElementById("auto-block").checked = autoBlock;
   const isDark = data.theme !== "light";
@@ -138,9 +136,6 @@ chrome.runtime.onMessage.addListener((message) => {
   }
   if (message.type === "SCAN_ERROR") {
     document.getElementById("status").textContent = `Scan error: ${message.error}`;
-  }
-  if (message.type === "HISTORY_SCAN_DONE") {
-    // History scanning is disabled for privacy.
   }
 });
 

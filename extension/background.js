@@ -1,7 +1,8 @@
 const API_BASE_DEFAULT = "https://frostbyte-two.vercel.app";
 const FEED_REFRESH_MINUTES = 5;
-const lastScanAt = {};
 const MIN_SCAN_INTERVAL_MS = 12000;
+const POLL_ALARM_PREFIX = "poll-scan-";
+const POLL_INTERVAL_MINUTES = 0.1;
 
 async function getApiBase() {
   return new Promise((resolve) => {
@@ -11,9 +12,22 @@ async function getApiBase() {
   });
 }
 
+async function fetchWithRetry(url, options = {}, retries = 3, backoff = 1000) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      const response = await fetch(url, options);
+      if (response.status < 500) return response;
+    } catch (error) {
+      if (i === retries - 1) throw error;
+    }
+    await new Promise(r => setTimeout(r, Math.min(backoff * Math.pow(2, i), 10000)));
+  }
+  throw new Error("Max retries exceeded");
+}
+
 async function scanPage(payload) {
   const base = await getApiBase();
-  const response = await fetch(`${base}/scan-page`, {
+  const response = await fetchWithRetry(`${base}/scan-page`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -27,7 +41,7 @@ async function scanPage(payload) {
 async function pollScan(scanId) {
   try {
     const base = await getApiBase();
-    const response = await fetch(`${base}/scan/${scanId}`);
+    const response = await fetchWithRetry(`${base}/scan/${scanId}`);
     if (!response.ok) return null;
     return response.json();
   } catch (error) {
@@ -37,7 +51,7 @@ async function pollScan(scanId) {
 
 async function scanUrl(payload) {
   const base = await getApiBase();
-  const response = await fetch(`${base}/scan-url`, {
+  const response = await fetchWithRetry(`${base}/scan-url`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -81,8 +95,8 @@ function safeRuntimeMessage(payload) {
 async function refreshFeeds() {
   try {
     const base = await getApiBase();
-    await fetch(`${base}/feeds/refresh`, { method: "POST" });
-    const response = await fetch(`${base}/feeds/status`);
+    await fetchWithRetry(`${base}/feeds/refresh`, { method: "POST" });
+    const response = await fetchWithRetry(`${base}/feeds/status`);
     if (response.ok) {
       const status = await response.json();
       chrome.storage.local.set({ feedStatus: status });
@@ -92,9 +106,52 @@ async function refreshFeeds() {
   }
 }
 
+async function checkScanThrottle(tabId) {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["lastScanAt"], (data) => {
+      const lastScanAt = data.lastScanAt || {};
+      const now = Date.now();
+      if (lastScanAt[tabId] && now - lastScanAt[tabId] < MIN_SCAN_INTERVAL_MS) {
+        resolve(true);
+      } else {
+        lastScanAt[tabId] = now;
+        chrome.storage.local.set({ lastScanAt });
+        resolve(false);
+      }
+    });
+  });
+}
+
+function startPolling(scanId, tabId) {
+  const alarmName = `${POLL_ALARM_PREFIX}${scanId}`;
+  chrome.alarms.create(alarmName, {
+    delayInMinutes: POLL_INTERVAL_MINUTES,
+    periodInMinutes: POLL_INTERVAL_MINUTES,
+  });
+
+  const listener = async (alarm) => {
+    if (alarm.name !== alarmName) return;
+    const updated = await pollScan(scanId);
+    if (updated) {
+      storeScanForTab(tabId, updated);
+      if (updated.scan_status !== "pending") {
+        chrome.alarms.clear(alarmName);
+        chrome.alarms.onAlarm.removeListener(listener);
+      }
+    }
+  };
+  chrome.alarms.onAlarm.addListener(listener);
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create("feedRefresh", { periodInMinutes: FEED_REFRESH_MINUTES });
   refreshFeeds();
+
+  chrome.contextMenus.create({
+    id: "cybershield-scan",
+    title: "Scan this page with CyberShield",
+    contexts: ["page", "link"],
+  });
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -102,6 +159,43 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     refreshFeeds();
   }
 });
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "cybershield-scan" && tab?.id) {
+    scanTab(tab.id, tab.url, "FORCE_SCAN");
+  }
+});
+
+async function scanTab(tabId, url, messageType) {
+  if (!url || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+    safeRuntimeMessage({
+      type: "SCAN_ERROR",
+      error: "Unsupported page scheme",
+      tabId,
+    });
+    return;
+  }
+
+  const throttled = await checkScanThrottle(tabId);
+  if (throttled && messageType !== "FORCE_SCAN") return;
+
+  chrome.tabs.sendMessage(tabId, { type: "REQUEST_SCAN" }, () => {
+    const err = chrome.runtime.lastError;
+    if (!err) {
+      return;
+    }
+    scanUrl({ url })
+      .then((result) => {
+        storeScanForTab(tabId, result);
+        if (result.scan_status === "pending") {
+          startPolling(result.id, tabId);
+        }
+      })
+      .catch((error) => {
+        safeRuntimeMessage({ type: "SCAN_ERROR", error: error.message, tabId });
+      });
+  });
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "LOCAL_SCAN_RESULT") {
@@ -112,47 +206,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "REQUEST_SCAN" || message.type === "FORCE_SCAN") {
     chrome.tabs.get(message.tabId, (tab) => {
       if (!tab || !tab.url) return;
-      if (!tab.url.startsWith("http://") && !tab.url.startsWith("https://")) {
-        safeRuntimeMessage({
-          type: "SCAN_ERROR",
-          error: "Unsupported page scheme",
-          tabId: message.tabId,
-        });
-        return;
-      }
-      const now = Date.now();
-      if (
-        message.type !== "FORCE_SCAN" &&
-        lastScanAt[message.tabId] &&
-        now - lastScanAt[message.tabId] < MIN_SCAN_INTERVAL_MS
-      ) {
-        return;
-      }
-      lastScanAt[message.tabId] = now;
-      chrome.tabs.sendMessage(message.tabId, { type: "REQUEST_SCAN" }, () => {
-        const err = chrome.runtime.lastError;
-        if (!err) {
-          return;
-        }
-        scanUrl({ url: tab.url })
-          .then((result) => {
-            storeScanForTab(message.tabId, result);
-            if (result.scan_status === "pending") {
-              const interval = setInterval(async () => {
-                const updated = await pollScan(result.id);
-                if (updated) {
-                  storeScanForTab(message.tabId, updated);
-                  if (updated.scan_status !== "pending") {
-                    clearInterval(interval);
-                  }
-                }
-              }, 3500);
-            }
-          })
-          .catch((error) => {
-            safeRuntimeMessage({ type: "SCAN_ERROR", error: error.message, tabId: message.tabId });
-          });
-      });
+      scanTab(message.tabId, tab.url, message.type);
     });
     return;
   }
@@ -163,15 +217,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         storeScanForTab(tabId, result);
         sendResponse({ ok: true, result });
         if (result.scan_status === "pending") {
-          const interval = setInterval(async () => {
-            const updated = await pollScan(result.id);
-            if (updated) {
-              storeScanForTab(tabId, updated);
-              if (updated.scan_status !== "pending") {
-                clearInterval(interval);
-              }
-            }
-          }, 3500);
+          startPolling(result.id, tabId);
         }
       })
       .catch((error) => {

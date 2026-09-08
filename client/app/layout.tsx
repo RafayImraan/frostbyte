@@ -3,7 +3,7 @@ import "./globals.css";
 import { Space_Grotesk, Inter } from "next/font/google";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { Analytics } from "@vercel/analytics/react";
-
+ 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-display",

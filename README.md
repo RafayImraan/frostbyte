@@ -109,7 +109,7 @@ Deploy the frontend and backend as two separate Vercel projects.
 https://your-frontend.vercel.app
 ```
 
-5. Deploy. [app.py](/c:/Users/HomePC/Desktop/frosbyte/server/app.py) is included as the FastAPI entrypoint for Vercel.
+5. Deploy. [app.py](server/app.py) is included as the FastAPI entrypoint for Vercel.
 
 Important: the backend currently stores history in local SQLite. On Vercel that storage is not durable across deployments, so deployed scan history should be treated as temporary until you move it to a hosted database.
 
@@ -128,6 +128,68 @@ Backend syntax check:
 cd ..
 python -m py_compile server\main.py server\app.py
 ```
+
+## Testing
+
+### Backend
+
+```powershell
+cd server
+pip install pytest
+pytest -v
+```
+
+Tests are in `server/tests/test_api.py` and cover the analyze, scan, history, metrics, report, and explain endpoints.
+
+### Frontend
+
+```powershell
+cd client
+npm run test
+```
+
+Tests use Vitest and are located in `client/__tests__/`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style guidelines, linting instructions, and the PR process.
+
+## Troubleshooting
+
+### Missing chunk errors in Next.js
+
+If you see `Cannot find module './860.js'` or similar missing chunk errors:
+
+```powershell
+cd client
+npm run dev:clean
+```
+
+This removes the `.next` cache and restarts the dev server.
+
+### Backend fails to start
+
+- Ensure `server/.env` exists. Copy from the example: `copy server\.env.example server\.env`
+- Check that all dependencies are installed: `pip install -r server/requirements.txt`
+- Verify port 8000 is not already in use.
+
+### Frontend cannot reach the API
+
+- Confirm the backend is running on `http://localhost:8000`.
+- Set `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000` in `client/.env.local`.
+- Check that `CORS_ALLOW_ORIGINS` in `server/.env` includes `http://localhost:3000`.
+
+### Extension not scanning pages
+
+- Ensure the extension is loaded in developer mode via `chrome://extensions`.
+- Check the service worker console for errors.
+- The extension targets the API at `https://frostbyte-two.vercel.app` by default. For local development, update the host permission in `extension/manifest.json` to `http://localhost:8000/*`.
+
+### Database errors
+
+- The SQLite database is created automatically in `server/data/` on first run.
+- If the database is corrupted, delete `server/data/scan_history.db` and restart the server.
+- On Vercel, the database is ephemeral and resets between deployments.
 
 ## Security Notes
 

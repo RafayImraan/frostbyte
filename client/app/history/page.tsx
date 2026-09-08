@@ -73,10 +73,10 @@ export default function HistoryPage() {
       <header className="app-header">
         <Logo />
         <div className="app-actions">
-          <button className="app-button-secondary" onClick={() => router.push("/analyze")}>
+          <button className="app-button-secondary" aria-label="Start new scan" onClick={() => router.push("/analyze")}>
             New Scan
           </button>
-          <button className="app-button-secondary" onClick={() => router.push("/")}>
+          <button className="app-button-secondary" aria-label="Go to platform home" onClick={() => router.push("/")}>
             Platform Home
           </button>
         </div>
@@ -112,12 +112,12 @@ export default function HistoryPage() {
       <section className="mt-8 intelligence-grid">
         <div className="intelligence-panel">
           <p className="micro-label">Cluster Radar</p>
-          <div className="mt-5 signal-list">
+          <div className="mt-5 signal-list" role="list" aria-label="Campaign clusters">
             {clusters.length === 0 ? (
               <div className="signal-list-item text-sm text-slate-400">No campaign clusters yet. Run more scans to populate the command center.</div>
             ) : (
               clusters.map((cluster) => (
-                <div key={cluster.key} className="signal-list-item">
+                <div key={cluster.key} className="signal-list-item" role="listitem" aria-label={`Cluster: ${cluster.archetype}`}>
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-lg font-semibold text-white">{cluster.archetype}</p>
@@ -143,13 +143,13 @@ export default function HistoryPage() {
           </div>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-6" role="list" aria-label="Scan history">
           {history.length === 0 && (
             <div className="intelligence-panel text-slate-300">No scans yet. Run the analyzer to populate the command center.</div>
           )}
 
           {history.map((item) => (
-            <div key={`${item.id}-${item.created_at}`} className="intelligence-panel">
+            <div key={`${item.id}-${item.created_at}`} className="intelligence-panel" role="listitem" aria-label={`Scan: ${item.threat_casefile.archetype}`}>
               <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div>
                   <p className="micro-label">{item.threat_casefile.archetype}</p>

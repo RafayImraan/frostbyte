@@ -1,13 +1,54 @@
-.venv/
-server/.venv/
-client/.next/
-client/node_modules/
-server/__pycache__/
-server/data/*.db
+# Environments
+.env
+.env.*
+.env.local
+.env*.local
 server/.env
 server/vercel.backend.env
-.git_broken_backup/
-DEMO_SCRIPT.md
+
+# Dependencies
+node_modules/
+client/node_modules/
+
+# Build output
+.next/
+client/.next/
+dist/
+build/
+*.egg-info/
+
+# Python
+.venv/
+server/.venv/
+server/__pycache__/
+__pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+.pytest_cache
+.ruff_cache/
+
+# Databases
+*.db
+server/data/*.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
 *.log
+
+# Other
+.git_broken_backup/
+DEMO_SCRIPT.md
+next-env.d.ts
+server/package-lock.json

@@ -24,7 +24,7 @@ const labelMap: Record<string, string> = {
 
 function badge(status: string) {
   const style = STATUS_STYLES[status] ?? STATUS_STYLES.error;
-  return <span className={`px-3 py-1 rounded-full text-xs ${style}`}>{status.replace("_", " ")}</span>;
+  return <span className={`px-3 py-1 rounded-full text-xs ${style}`} aria-label={`Status: ${status.replace("_", " ")}`}>{status.replace("_", " ")}</span>;
 }
 
 export function ThreatFeedStatus({ statusMap, scanStatus, aiProvider, aiModel }: StatusProps) {
@@ -34,7 +34,7 @@ export function ThreatFeedStatus({ statusMap, scanStatus, aiProvider, aiModel }:
   const hasRateLimit = relevantValues.some((value) => value === "rate_limited");
   const hasError = relevantValues.some((value) => value === "error");
   return (
-    <div className="bg-carbon/80 border border-slate-700 rounded-3xl p-6">
+    <div className="bg-carbon/80 border border-slate-700 rounded-3xl p-6" role="status">
       <h2 className="font-display text-lg">Threat Feeds</h2>
       <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
         <span>Scan Status</span>

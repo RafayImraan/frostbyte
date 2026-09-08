@@ -597,7 +597,11 @@ function showBanner(result) {
   const bRisk = document.createElement("div");
   bRisk.style.marginTop = "4px";
   bRisk.style.fontSize = "12px";
-  bRisk.innerHTML = "Risk: <strong>" + (result.risk_level || "").toUpperCase() + "</strong> | " + (result.scam_probability || 0) + "%";
+  const riskStrong = document.createElement("strong");
+  riskStrong.textContent = (result.risk_level || "").toUpperCase();
+  bRisk.appendChild(document.createTextNode("Risk: "));
+  bRisk.appendChild(riskStrong);
+  bRisk.appendChild(document.createTextNode(" | " + (result.scam_probability || 0) + "%"));
   banner.appendChild(bRisk);
 
   const bMsg = document.createElement("div");
@@ -686,5 +690,3 @@ chrome.runtime.onMessage.addListener((message) => {
     scanCurrentPage();
   }
 });
-
-scanCurrentPage();

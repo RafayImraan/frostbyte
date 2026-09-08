@@ -1,1 +1,2 @@
-from main import app
+"""Vercel serverless entrypoint."""
+from main import app  # noqa: F401

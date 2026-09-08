@@ -81,10 +81,33 @@ export function getApiBaseUrl() {
   return (configured || FALLBACK_API_BASE_URL).replace(/\/+$/, "");
 }
 
+function getAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (typeof window !== "undefined") {
+    const apiKey = localStorage.getItem("cybershield-api-key")?.trim();
+    if (apiKey) {
+      headers["Authorization"] = `Bearer ${apiKey}`;
+    }
+  }
+  return headers;
+}
+
+export function setApiKey(key: string) {
+  if (typeof window !== "undefined") {
+    localStorage.setItem("cybershield-api-key", key);
+  }
+}
+
+export function clearApiKey() {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("cybershield-api-key");
+  }
+}
+
 export async function analyzeMessage(message: string, consent: boolean): Promise<AnalysisResult> {
   const response = await fetch(`${getApiBaseUrl()}/analyze`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: getAuthHeaders(),
     body: JSON.stringify({ text: message, consent }),
   });
 
@@ -97,7 +120,9 @@ export async function analyzeMessage(message: string, consent: boolean): Promise
 }
 
 export async function fetchHistory(): Promise<AnalysisResult[]> {
-  const response = await fetch(`${getApiBaseUrl()}/history`);
+  const response = await fetch(`${getApiBaseUrl()}/history`, {
+    headers: getAuthHeaders(),
+  });
   if (!response.ok) {
     throw new Error("Failed to fetch history.");
   }
@@ -106,7 +131,9 @@ export async function fetchHistory(): Promise<AnalysisResult[]> {
 }
 
 export async function fetchScan(scanId: string): Promise<AnalysisResult> {
-  const response = await fetch(`${getApiBaseUrl()}/scan/${scanId}`);
+  const response = await fetch(`${getApiBaseUrl()}/scan/${scanId}`, {
+    headers: getAuthHeaders(),
+  });
   if (!response.ok) {
     throw new Error("Failed to fetch scan.");
   }

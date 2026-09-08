@@ -48,15 +48,15 @@ export default function ResultsPage() {
       }
     }, 3500);
     return () => clearInterval(interval);
-  }, [result?.id, result?.scan_status]);
+  }, [result]);
 
   if (!result) {
     return (
       <div className="app-shell">
         <Logo />
-        <div className="mt-10 intelligence-panel">
+        <div className="mt-10 intelligence-panel" role="region" aria-label="No analysis found">
           <p className="text-slate-300">No analysis found. Run a scan to see the current intelligence output.</p>
-          <button className="app-button-primary mt-4" onClick={() => router.push("/analyze")}>
+          <button className="app-button-primary mt-4" aria-label="Open Analyzer" onClick={() => router.push("/analyze")}>
             Open Analyzer
           </button>
         </div>
@@ -76,10 +76,10 @@ export default function ResultsPage() {
       <header className="app-header">
         <Logo />
         <div className="app-actions">
-          <button className="app-button-secondary" onClick={() => router.push("/analyze")}>
+          <button className="app-button-secondary" aria-label="Start new scan" onClick={() => router.push("/analyze")}>
             New Scan
           </button>
-          <button className="app-button-secondary" onClick={() => router.push("/history")}>
+          <button className="app-button-secondary" aria-label="Open command center" onClick={() => router.push("/history")}>
             Command Center
           </button>
         </div>
@@ -87,7 +87,7 @@ export default function ResultsPage() {
 
       <section className="mt-10 intelligence-grid">
         <div className="space-y-6">
-          <div className="intelligence-panel">
+          <div className="intelligence-panel" role="region" aria-label="Threat Casefile">
             <p className="micro-label">Threat Casefile</p>
             <div className="mt-4 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
@@ -109,7 +109,7 @@ export default function ResultsPage() {
           </div>
 
           <div className="grid gap-6 xl:grid-cols-[1.02fr_0.98fr]">
-            <div className="intelligence-panel">
+            <div className="intelligence-panel" role="region" aria-label="Evidence And Confidence">
               <p className="micro-label">Evidence And Confidence</p>
               <div className="mt-4 flex items-center justify-between gap-4">
                 <div className="text-xs text-slate-400">
@@ -141,7 +141,7 @@ export default function ResultsPage() {
                 aiProvider={result.ai_provider}
                 aiModel={result.ai_model}
               />
-              <div className="intelligence-panel">
+              <div className="intelligence-panel" role="region" aria-label="Threat DNA">
                 <p className="micro-label">Threat DNA</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {casefile.campaign_signature.length ? (
@@ -167,7 +167,7 @@ export default function ResultsPage() {
         </div>
 
         <div className="space-y-6">
-          <div className="intelligence-panel">
+          <div className="intelligence-panel" role="region" aria-label="Attack Forecast">
             <p className="micro-label">Attack Forecast</p>
             <div className="mt-4 signal-list">
               <div className="signal-list-item">
@@ -189,7 +189,7 @@ export default function ResultsPage() {
             </div>
           </div>
 
-          <div className="intelligence-panel">
+          <div className="intelligence-panel" role="region" aria-label="Psychological Manipulation Map">
             <p className="micro-label">Psychological Manipulation Map</p>
             <p className="mt-3 text-sm leading-7 text-slate-300">{manipulation.summary}</p>
             <div className="mt-5 space-y-3">
@@ -201,7 +201,7 @@ export default function ResultsPage() {
                       <span>{label}</span>
                       <span>{value}/100</span>
                     </div>
-                    <div className="mt-2 h-2 rounded-full bg-slate-800">
+                    <div className="mt-2 h-2 rounded-full bg-slate-800" role="meter" aria-label={`${label} score: ${value} out of 100`} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
                       <div
                         className="h-2 rounded-full bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500"
                         style={{ width: `${value}%` }}
@@ -222,7 +222,7 @@ export default function ResultsPage() {
             </div>
           </div>
 
-          <div className="intelligence-panel">
+          <div className="intelligence-panel" role="region" aria-label="Safer Response Playbook">
             <p className="micro-label">Safer Response Playbook</p>
             <div className="mt-4 signal-list">
               {casefile.immediate_actions.map((action) => (
@@ -249,13 +249,14 @@ export default function ResultsPage() {
             </div>
           </div>
 
-          <div className="intelligence-panel">
+          <div className="intelligence-panel" role="region" aria-label="AI Copilot Brief">
             <p className="micro-label">AI Copilot Brief</p>
             <p className="mt-3 text-sm leading-7 text-slate-400">
               Generate a structured explanation for security reporting, user education, and incident response workflows.
             </p>
             <button
               className="app-button-primary mt-4"
+              aria-label="Generate brief"
               onClick={async () => {
                 setExplaining(true);
                 try {

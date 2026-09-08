@@ -57,10 +57,10 @@ export default function AnalyzePage() {
       <header className="app-header">
         <Logo />
         <div className="app-actions">
-          <button className="app-button-secondary" onClick={() => router.push("/")}>
+          <button className="app-button-secondary" aria-label="Go to platform home" onClick={() => router.push("/")}>
             Platform Home
           </button>
-          <button className="app-button-secondary" onClick={() => router.push("/history")}>
+          <button className="app-button-secondary" aria-label="Go to command center" onClick={() => router.push("/history")}>
             Command Center
           </button>
         </div>
@@ -78,11 +78,12 @@ export default function AnalyzePage() {
             escalation path before generating intervention guidance.
           </p>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-6 flex flex-wrap gap-3" role="group" aria-label="Sample threat templates">
             {SAMPLES.map((sample) => (
               <button
                 key={sample.label}
                 className="rounded-full border border-slate-700 bg-slate-950/70 px-4 py-2 text-sm text-slate-200 transition hover:border-cyan-300/40 hover:bg-slate-900"
+                aria-label={`Load sample: ${sample.label}`}
                 onClick={() => setMessage(sample.text)}
                 disabled={loading}
               >
@@ -95,16 +96,17 @@ export default function AnalyzePage() {
             <textarea
               className="min-h-[260px] w-full rounded-[1.75rem] border border-slate-800 bg-slate-950/75 p-5 text-sm leading-7 text-white outline-none transition focus:border-cyan-300/40 focus:ring-2 focus:ring-cyan-400/20"
               placeholder="Paste suspicious content, phishing copy, or a risky workflow description..."
+              aria-label="Suspicious content input"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
             />
           </div>
 
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <button className="app-button-primary" onClick={handleSubmit} disabled={loading}>
+            <button className="app-button-primary" aria-label="Generate threat casefile" onClick={handleSubmit} disabled={loading}>
               {loading ? "Generating Casefile..." : "Generate Threat Casefile"}
             </button>
-            <button className="app-button-secondary" onClick={() => setMessage("")} disabled={loading}>
+            <button className="app-button-secondary" aria-label="Clear input" onClick={() => setMessage("")} disabled={loading}>
               Clear Input
             </button>
           </div>
