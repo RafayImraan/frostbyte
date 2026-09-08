@@ -81,7 +81,7 @@ export function getApiBaseUrl() {
   return (configured || FALLBACK_API_BASE_URL).replace(/\/+$/, "");
 }
 
-function getAuthHeaders(): Record<string, string> {
+export function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (typeof window !== "undefined") {
     const apiKey = localStorage.getItem("cybershield-api-key")?.trim();

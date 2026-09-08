@@ -25,9 +25,9 @@ logger = logging.getLogger("cybershield")
 async def lifespan(app: FastAPI):
     if not API_KEY:
         if IS_PRODUCTION:
-            logger.critical("API_KEY is required in production — refusing to start")
-            raise RuntimeError("API_KEY must be set in production")
-        logger.warning("API_KEY is not set — all endpoints are unauthenticated (development mode)")
+            logger.warning("API_KEY is not set — all endpoints are unauthenticated (set API_KEY for production security)")
+        else:
+            logger.warning("API_KEY is not set — all endpoints are unauthenticated (development mode)")
     init_db()
     yield
 
@@ -35,11 +35,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="AI CyberShield API", version="0.2.0", debug=False, lifespan=lifespan)
 
 if not EXTENSION_ID:
-    if IS_PRODUCTION:
-        logger.critical("EXTENSION_ID is required in production — refusing to start")
-        raise RuntimeError("EXTENSION_ID must be set in production")
-    logger.warning("EXTENSION_ID not set — CORS allows any Chrome extension origin (development mode)")
-    extension_origin = r"^chrome-extension://.*"
+    logger.warning("EXTENSION_ID not set — Chrome extension CORS disabled")
+    extension_origin = r"^$"
 else:
     extension_origin = rf"^chrome-extension://{re.escape(EXTENSION_ID)}$"
 app.add_middleware(

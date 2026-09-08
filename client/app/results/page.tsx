@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AnalysisResult, fetchScan, getApiBaseUrl, getLatest, saveLatest } from "../../lib/api";
+import { AnalysisResult, fetchScan, getApiBaseUrl, getAuthHeaders, getLatest, saveLatest } from "../../lib/api";
 import { Logo } from "../../components/Logo";
 import { RiskMeter } from "../../components/RiskMeter";
 import { ThreatFeedStatus } from "../../components/ThreatFeedStatus";
@@ -262,7 +262,7 @@ export default function ResultsPage() {
                 try {
                   const res = await fetch(`${getApiBaseUrl()}/explain`, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: getAuthHeaders(),
                     body: JSON.stringify({
                       text: result.input,
                       reasons: result.reasons,

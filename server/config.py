@@ -14,6 +14,8 @@ DEFAULT_ALLOWED_ORIGINS: list[str] = [
     "http://127.0.0.1:3000",
 ]
 
+VERCEL_CLIENT_URL: str | None = os.getenv("VERCEL_CLIENT_URL")
+
 API_KEY: str | None = os.getenv("API_KEY")
 EXTENSION_ID: str | None = os.getenv("EXTENSION_ID")
 RATE_LIMIT_PER_MINUTE: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
@@ -47,4 +49,7 @@ VT_RPS: float = float(os.getenv("VT_RPS", "0.5"))
 def parse_allowed_origins() -> list[str]:
     configured = os.getenv("CORS_ALLOW_ORIGINS", "")
     origins = [origin.strip() for origin in configured.split(",") if origin.strip()]
-    return list(dict.fromkeys([*DEFAULT_ALLOWED_ORIGINS, *origins]))
+    defaults = list(DEFAULT_ALLOWED_ORIGINS)
+    if VERCEL_CLIENT_URL:
+        defaults.append(VERCEL_CLIENT_URL)
+    return list(dict.fromkeys([*defaults, *origins]))
