@@ -69,7 +69,13 @@ export type AnalysisResult = {
   created_at: string;
 };
 
-const FALLBACK_API_BASE_URL = "http://localhost:8000";
+// Local development talks to the local FastAPI server. Production falls back to
+// the deployed API so a missing Vercel build variable cannot resolve to a
+// visitor's own localhost.
+const FALLBACK_API_BASE_URL =
+  process.env.NODE_ENV === "production"
+    ? "https://frostbyte-two.vercel.app"
+    : "http://localhost:8000";
 const HISTORY_KEY = "cybershield-history";
 const LATEST_KEY = "cybershield-latest";
 let inMemoryLatest: AnalysisResult | null = null;

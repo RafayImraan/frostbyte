@@ -12,6 +12,7 @@ load_dotenv()
 DEFAULT_ALLOWED_ORIGINS: list[str] = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "https://frostbyte-xfvz.vercel.app",
 ]
 
 VERCEL_CLIENT_URL: str | None = os.getenv("VERCEL_CLIENT_URL")
