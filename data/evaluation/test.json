@@ -1,0 +1,188 @@
+[
+  {
+    "id": "scam-100",
+    "text": "\u0622\u067e \u06a9\u0627 \u0627\u06a9\u0627\u0624\u0646\u0679 \u0628\u0646\u062f \u06a9\u0631 \u062f\u06cc\u0627 \u062c\u0627\u0626\u06d2 \u06af\u0627\u06d4 \u0641\u0648\u0631\u06cc \u067e\u06cc\u0633\u06d2 \u0628\u06be\u06cc\u062c\u06cc\u06ba \u0627\u0648\u0631 \u0627\u067e\u0646\u0627 \u0634\u0646\u0627\u062e\u062a\u06cc \u06a9\u0627\u0631\u0688 \u0628\u06be\u06cc\u062c \u062f\u0648",
+    "label": "scam",
+    "category": "local_language"
+  },
+  {
+    "id": "scam-031",
+    "text": "IT support notice: your mailbox is full. Re-enter your password at http://paypal-secure-login.xyz to keep receiving email.",
+    "label": "scam",
+    "category": "phishing"
+  },
+  {
+    "id": "scam-044",
+    "text": "Delivery failed: your parcel is held by customs. Pay the delivery fee at http://bit.ly/claim-prize within 24 hours. Limited time \u2014 respond now.",
+    "label": "scam",
+    "category": "phishing"
+  },
+  {
+    "id": "scam-076",
+    "text": "Pakistan Post: Your parcel is held at customs. Pay the delivery fee of Rs 850 to release your parcel today.",
+    "label": "scam",
+    "category": "delivery_scam"
+  },
+  {
+    "id": "scam-004",
+    "text": "Urgent: your bank account will be suspended. Verify immediately at http://bit.ly/claim-prize or lose access today. Limited time \u2014 respond now.",
+    "label": "scam",
+    "category": "phishing"
+  },
+  {
+    "id": "scam-036",
+    "text": "You have been selected as a lottery winner! Claim your million dollar prize \u2014 pay the handling charge today.",
+    "label": "scam",
+    "category": "financial_scam"
+  },
+  {
+    "id": "scam-087",
+    "text": "Your SIM will be blocked today. Verify your identity with NADRA immediately to keep your number active.",
+    "label": "scam",
+    "category": "government_fraud"
+  },
+  {
+    "id": "scam-033",
+    "text": "IT support notice: your mailbox is full. Re-enter your password at http://amaz0n-deals.top to keep receiving email. Do not delay.",
+    "label": "scam",
+    "category": "phishing"
+  },
+  {
+    "id": "scam-073",
+    "text": "Tech support: virus detected on your computer! Call now and install remote access software to fix it immediately. Do not delay.",
+    "label": "scam",
+    "category": "financial_scam"
+  },
+  {
+    "id": "scam-052",
+    "text": "Your account has been compromised. Verify your identity and security code at http://185.220.101.5/verify immediately. Act today.",
+    "label": "scam",
+    "category": "phishing"
+  },
+  {
+    "id": "scam-032",
+    "text": "IT support notice: your mailbox is full. Re-enter your password at http://185.220.101.5/verify to keep receiving email. Act today.",
+    "label": "scam",
+    "category": "phishing"
+  },
+  {
+    "id": "scam-048",
+    "text": "Work from home and earn guaranteed income! Pay the training fee now, no experience needed, start immediately. Do not delay.",
+    "label": "scam",
+    "category": "financial_scam"
+  },
+  {
+    "id": "scam-095",
+    "text": "I am your son, dad. Your brother is in trouble, need money for bail. Bail money is required today.",
+    "label": "scam",
+    "category": "family_emergency"
+  },
+  {
+    "id": "scam-065",
+    "text": "Final warning: unpaid invoice amount due. Send payment by wire transfer today or face consequences. Final notice.",
+    "label": "scam",
+    "category": "financial_scam"
+  },
+  {
+    "id": "scam-015",
+    "text": "Congratulations! You won a cash reward. Send a small processing fee by gift card to claim your prize now. Final notice.",
+    "label": "scam",
+    "category": "financial_scam"
+  },
+  {
+    "id": "scam-082",
+    "text": "Instant loan approved for you! No documents needed. Pay the loan disbursement fee and get cash today.",
+    "label": "scam",
+    "category": "loan_fraud"
+  },
+  {
+    "id": "benign-056",
+    "text": "Quick note: Your parcel from the online store was delivered this morning. Regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-059",
+    "text": "Quick note: Congratulations on your promotion Fatima! Well deserved. Regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-008",
+    "text": "Your library book is due next week. Renew online if you need more time.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-053",
+    "text": "Quick note: Good news \u2014 your visa application has been received and is under review. Regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-073",
+    "text": "Hello, Good news \u2014 your visa application has been received and is under review.Best regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-060",
+    "text": "Quick note: Your password expires in 30 days. You can change it in settings anytime. Regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-038",
+    "text": "Hi team, You won the office raffle for a free coffee \u2014 collect it from reception. Thanks!",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-083",
+    "text": "Personal loans are available at our branch. Visit us to learn about interest rates and eligibility.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-036",
+    "text": "Hi team, Your parcel from the online store was delivered this morning. Thanks!",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-078",
+    "text": "Hello, You won the office raffle for a free coffee \u2014 collect it from reception.Best regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-084",
+    "text": "Your electricity bill for March has been generated. You can pay it through the mobile app.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-091",
+    "text": "I sent your parcel through courier today. It should reach you by Friday. Regards.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-039",
+    "text": "Hi team, Congratulations on your promotion Bilal! Well deserved. Thanks!",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-013",
+    "text": "Good news \u2014 your visa application has been received and is under review.",
+    "label": "benign",
+    "category": "benign"
+  },
+  {
+    "id": "benign-043",
+    "text": "Quick note: Meeting notes from today's standup are attached. Action items for Fatima by EOD. Regards.",
+    "label": "benign",
+    "category": "benign"
+  }
+]

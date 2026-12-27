@@ -1,17 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { analyzeMessage, saveLatest } from "../../lib/api";
-import { Logo } from "../../components/Logo";
+import { analyzeMessage, saveLatest, scanImage } from "../../lib/api";
+import {
+  AnalysisInProgress,
+  ConsoleHeader,
+  SplitText,
+  SpotlightCard,
+  StatusPill,
+} from "../../components/analysis/AnalysisUI";
+import { SiteFooter } from "../../components/SiteFooter";
+import { ReadingProgress } from "../../components/MotionPrimitives";
+import { Upload, Image as ImageIcon, FileText } from "lucide-react";
+
+const MAX_INPUT_LENGTH = 10000;
 
 const SAMPLES = [
   {
-    label: "Authority Fraud",
+    label: "Bank Fraud",
     text: "Urgent: your bank noticed suspicious activity. Verify immediately at http://paypal-secure-login.xyz or your account will be suspended.",
   },
   {
-    label: "Prize Funnel",
+    label: "Prize Scam",
     text: "Congratulations! You won $5000. Claim your reward now and send a small processing fee by gift card to release the payout.",
   },
   {
@@ -20,29 +31,36 @@ const SAMPLES = [
   },
 ];
 
-const workflow = [
-  "Content enters the intelligence pipeline",
-  "Behavioral and language signals are scored",
-  "Attacker objective and pressure vectors are reconstructed",
-  "A threat casefile and safer response path are generated",
-];
-
 export default function AnalyzePage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [consent, setConsent] = useState(true);
+  const [consent, setConsent] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+
   const router = useRouter();
+  const charCount = message.length;
+  const overLimit = charCount > MAX_INPUT_LENGTH;
+  const canSubmit = Boolean(message.trim()) && !overLimit && !loading;
 
   const handleSubmit = async () => {
     setError(null);
-    if (!message.trim()) {
-      setError("Paste a suspicious message, page text, or URL to scan.");
+    if (!message.trim() && !imageFile) {
+      setError("Paste a message/URL or upload an image first.");
+      return;
+    }
+    if (message.trim() && overLimit) {
+      setError(`Max ${MAX_INPUT_LENGTH.toLocaleString()} characters.`);
       return;
     }
     setLoading(true);
     try {
-      const result = await analyzeMessage(message.trim(), consent);
+      let result;
+      if (imageFile) {
+        result = await scanImage(imageFile, consent);
+      } else {
+        result = await analyzeMessage(message.trim(), consent);
+      }
       saveLatest(result, consent);
       router.push("/results");
     } catch (err) {
@@ -53,117 +71,226 @@ export default function AnalyzePage() {
   };
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <Logo />
-        <div className="app-actions">
-          <button className="app-button-secondary" aria-label="Go to platform home" onClick={() => router.push("/")}>
-            Platform Home
-          </button>
-          <button className="app-button-secondary" aria-label="Go to command center" onClick={() => router.push("/history")}>
-            Command Center
-          </button>
-        </div>
-      </header>
+    <div className="analysis-page">
+      <ReadingProgress />
+      <ConsoleHeader active="analyze" />
 
-      <section className="mt-10 intelligence-grid">
-        <div className="intelligence-panel">
-          <p className="micro-label">Threat Intake Console</p>
-          <h1 className="mt-3 text-3xl font-display text-white md:text-4xl">
-            Convert suspicious content into an actionable threat casefile.
-          </h1>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-300 md:text-base">
-            Submit suspicious messages, phishing content, fake promotions, or wallet lures for analysis.
-            CyberShield reconstructs attacker intent, scores psychological pressure, and predicts the likely
-            escalation path before generating intervention guidance.
-          </p>
-
-          <div className="mt-6 flex flex-wrap gap-3" role="group" aria-label="Sample threat templates">
-            {SAMPLES.map((sample) => (
-              <button
-                key={sample.label}
-                className="rounded-full border border-slate-700 bg-slate-950/70 px-4 py-2 text-sm text-slate-200 transition hover:border-cyan-300/40 hover:bg-slate-900"
-                aria-label={`Load sample: ${sample.label}`}
-                onClick={() => setMessage(sample.text)}
-                disabled={loading}
-              >
-                {sample.label}
-              </button>
-            ))}
+      <div className="analysis-shell">
+        <section className="analysis-hero">
+          <div>
+            <p className="section-kicker">Scanner</p>
+            <h1 className="analysis-title">
+              <SplitText text="Paste it." />{" "}
+              <span className="font-serif font-normal italic text-accent">
+                Scan it.
+              </span>
+            </h1>
+            <p className="analysis-copy">
+              Messages, emails, or links &mdash; up to 10,000 characters.
+            </p>
           </div>
 
-          <div className="mt-6">
-            <textarea
-              className="min-h-[260px] w-full rounded-[1.75rem] border border-slate-800 bg-slate-950/75 p-5 text-sm leading-7 text-white outline-none transition focus:border-cyan-300/40 focus:ring-2 focus:ring-cyan-400/20"
-              placeholder="Paste suspicious content, phishing copy, or a risky workflow description..."
-              aria-label="Suspicious content input"
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
+          <div className="analysis-hero-aside">
+            <p className="analysis-panel-eyebrow">Pipeline</p>
+            <div className="analysis-coverage">
+              <div>
+                <span>01</span>
+                <strong>Language</strong>
+                <p>Pressure &amp; impersonation</p>
+              </div>
+              <div>
+                <span>02</span>
+                <strong>Links</strong>
+                <p>Clones, age &amp; live feeds</p>
+              </div>
+              <div>
+                <span>03</span>
+                <strong>Casefile</strong>
+                <p>Score, proof &amp; next move</p>
+              </div>
+            </div>
           </div>
+        </section>
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <button className="app-button-primary" aria-label="Generate threat casefile" onClick={handleSubmit} disabled={loading}>
-              {loading ? "Generating Casefile..." : "Generate Threat Casefile"}
-            </button>
-            <button className="app-button-secondary" aria-label="Clear input" onClick={() => setMessage("")} disabled={loading}>
-              Clear Input
-            </button>
-          </div>
+        <section className="analysis-workspace">
+          <SpotlightCard accent="rose" className="analysis-intake">
+            <div className="analysis-workspace-header">
+              <div>
+                <p className="analysis-panel-eyebrow">Input</p>
+                <h2 className="analysis-panel-title">Suspicious artifact</h2>
+              </div>
+              <StatusPill label={loading ? "Scanning" : "Ready"} tone={loading ? "amber" : "emerald"} />
+            </div>
 
-          <label className="mt-5 flex items-center gap-3 text-xs text-slate-400">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(event) => setConsent(event.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-slate-950/70 text-cyan-300 focus:ring-cyan-300"
-            />
-            Store this scan for campaign clustering and operational history
-          </label>
-
-          <p className="mt-2 text-[11px] text-slate-500">
-            If disabled, the original content is not preserved in scan history.
-          </p>
-
-          {error && <p className="mt-4 text-sm text-rose-300">{error}</p>}
-        </div>
-
-        <div className="space-y-6">
-          <div className="intelligence-panel">
-            <p className="micro-label">Processing Sequence</p>
-            <div className="mt-4 scan-rail pl-6">
-              <div className="signal-list">
-                {workflow.map((item, index) => (
-                  <div key={item} className="signal-list-item">
-                    <div className="flex items-start gap-3">
-                      <span className="trace-step-index mt-0.5">{index + 1}</span>
-                      <span className="text-sm leading-6 text-slate-200">{item}</span>
-                    </div>
-                  </div>
+            <div className="analysis-samples">
+              <div className="analysis-sample-list" role="group" aria-label="Sample threat templates">
+                {SAMPLES.map((sample) => (
+                  <button
+                    key={sample.label}
+                    type="button"
+                    className={`analysis-chip ${message === sample.text ? "is-active" : ""}`}
+                    aria-label={`Load sample: ${sample.label}`}
+                    aria-pressed={message === sample.text}
+                    onClick={() => {
+                      setMessage(sample.text);
+                      setError(null);
+                    }}
+                    disabled={loading}
+                  >
+                    {sample.label}
+                  </button>
                 ))}
               </div>
             </div>
-          </div>
 
-          <div className="intelligence-panel">
-            <p className="micro-label">Expected Output</p>
-            <div className="mt-4 grid gap-3">
-              <div className="metric-card">
-                <p className="micro-label">Threat Casefile</p>
-                <p className="mt-3 text-lg font-semibold text-white">Attacker archetype, target persona, and next move</p>
-              </div>
-              <div className="metric-card">
-                <p className="micro-label">Manipulation Map</p>
-                <p className="mt-3 text-lg font-semibold text-cyan-200">Fear, urgency, authority, greed, trust hijack, confusion</p>
-              </div>
-              <div className="metric-card">
-                <p className="micro-label">Impact Forecast</p>
-                <p className="mt-3 text-lg font-semibold text-emerald-300">Likely damage, loss window, and safer alternative</p>
+            <div className={`analysis-input-shell ${overLimit ? "is-over" : ""}`}>
+              <textarea
+                className="analysis-textarea"
+                placeholder="Paste SMS, email, or suspicious URL..."
+                aria-label="Suspicious content input"
+                value={message}
+                maxLength={MAX_INPUT_LENGTH}
+                onChange={(event) => setMessage(event.target.value)}
+                disabled={loading}
+              />
+              <div className="analysis-input-footer">
+                <span>
+                  {charCount.toLocaleString()} / {MAX_INPUT_LENGTH.toLocaleString()}
+                </span>
+                <span>{overLimit ? "Limit exceeded" : "Auto-detected type"}</span>
               </div>
             </div>
+
+            {imageFile ? (
+              <div className="analysis-image-chip">
+                <ImageIcon className="w-4 h-4" />
+                <span>{imageFile.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setImageFile(null)}
+                  className="text-inkmuted hover:text-accent"
+                  aria-label="Remove image"
+                >
+                  ×
+                </button>
+              </div>
+            ) : null}
+
+            <div className="analysis-image-upload">
+              <label className="analysis-upload-btn">
+                <Upload className="w-4 h-4 mr-2" />
+                Upload screenshot / receipt / QR
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) setImageFile(file);
+                  }}
+                  className="sr-only"
+                  disabled={loading}
+                />
+              </label>
+              <p className="analysis-upload-hint">
+                OCR + QR decode — extracts text from images before scanning.
+              </p>
+            </div>
+
+            {error ? (
+              <p className="analysis-alert" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="analysis-actions">
+              <button
+                type="button"
+                className="cta-primary btn-shutter"
+                aria-label="Generate threat casefile"
+                onClick={handleSubmit}
+                disabled={!canSubmit}
+              >
+                {loading ? (
+                  <>
+                    <span className="analysis-button-spinner" aria-hidden="true" />
+                    Scanning
+                  </>
+                ) : (
+                  <>
+                    Analyze <span aria-hidden="true">&rarr;</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="cta-secondary"
+                aria-label="Clear input"
+                onClick={() => {
+                  setMessage("");
+                  setError(null);
+                }}
+                disabled={loading || !message}
+              >
+                Clear
+              </button>
+            </div>
+
+            <label className="analysis-consent">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+                className="analysis-checkbox"
+                disabled={loading}
+              />
+              <span>
+                Save scan for history &amp; clusters
+                <small>Off = text is not kept in scan history.</small>
+              </span>
+            </label>
+          </SpotlightCard>
+
+          <div className="analysis-side-stack">
+            {loading ? (
+              <SpotlightCard accent="amber" className="analysis-side-card">
+                <AnalysisInProgress
+                  title="Inspecting artifact"
+                  message="Scoring signals and checking live threat feeds."
+                />
+              </SpotlightCard>
+            ) : (
+              <SpotlightCard accent="cyan" className="analysis-side-card">
+                <p className="analysis-panel-eyebrow">Output</p>
+                <div className="analysis-output-list">
+                  <div className="analysis-output-row analysis-accent-rose">
+                    <span className="analysis-output-mark" aria-hidden="true" />
+                    <div>
+                      <strong>Threat casefile</strong>
+                      <p>Archetype, stage &amp; next move.</p>
+                    </div>
+                  </div>
+                  <div className="analysis-output-row analysis-accent-cyan">
+                    <span className="analysis-output-mark" aria-hidden="true" />
+                    <div>
+                      <strong>Pressure map</strong>
+                      <p>Fear, urgency, authority &amp; greed.</p>
+                    </div>
+                  </div>
+                  <div className="analysis-output-row analysis-accent-emerald">
+                    <span className="analysis-output-mark" aria-hidden="true" />
+                    <div>
+                      <strong>Safe action</strong>
+                      <p>What to do right now.</p>
+                    </div>
+                  </div>
+                </div>
+              </SpotlightCard>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
+
+      <SiteFooter />
     </div>
   );
 }

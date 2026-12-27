@@ -9,7 +9,24 @@ const AUTHORITY = ["your bank", "government notice", "irs", "security team", "su
 const FINANCIAL = ["send payment", "transfer funds", "wire", "gift card", "bank transfer"];
 const CRYPTO = ["crypto wallet", "seed phrase", "airdrop", "wallet", "bitcoin", "eth"];
 
+function termBoundaryHit(text, phrase) {
+  // Like the server matcher: a phrase glued into a longer word must not
+  // count ("eth" in "together", "otp" in "hotpot", "call now" in
+  // "recall now"). Short terms also require a clean right edge.
+  let idx = text.indexOf(phrase);
+  while (idx !== -1) {
+    const beforeOk = idx === 0 || !/[a-z0-9]/i.test(text[idx - 1]);
+    const endIdx = idx + phrase.length;
+    const afterOk = phrase.length > 4 || endIdx >= text.length || !/[a-z0-9]/i.test(text[endIdx]);
+    if (beforeOk && afterOk) return true;
+    idx = text.indexOf(phrase, idx + 1);
+  }
+  return false;
+}
+
+let bypassSubmitGuard = false;
 let currentRiskLevel = "Low";
+let latestResult = null;
 
 function collectBehaviorSignals() {
   const forms = Array.from(document.querySelectorAll("form"));
@@ -45,7 +62,7 @@ function collectBehaviorSignals() {
     behaviorScore += 10;
     reasons.push("Credential handoff flow detected");
   }
-  if (otpInputs.length > 0 || pageText.includes("one-time code") || pageText.includes("otp")) {
+  if (otpInputs.length > 0 || pageText.includes("one-time code") || termBoundaryHit(pageText, "otp")) {
     behaviorScore += 18;
     reasons.push("OTP or one-time code collection detected");
   }
@@ -95,7 +112,7 @@ function localHeuristicScan(text, url) {
   let score = 10;
 
   const addHits = (phrases, weight, reason) => {
-    const hits = phrases.filter((p) => normalized.includes(p));
+    const hits = phrases.filter((p) => termBoundaryHit(normalized, p));
     if (hits.length) {
       score += weight;
       hits.forEach((hit) => {
@@ -113,9 +130,9 @@ function localHeuristicScan(text, url) {
   const riskLevel = score >= 60 ? "High" : score >= 35 ? "Medium" : "Low";
   const manipulation = {
     fear: normalized.includes("account suspended") ? 35 : 10,
-    urgency: URGENCY.some((item) => normalized.includes(item)) ? 70 : 15,
+    urgency: URGENCY.some((item) => termBoundaryHit(normalized, item)) ? 70 : 15,
     authority: AUTHORITY.some((item) => normalized.includes(item)) ? 65 : 10,
-    greed: REWARD.some((item) => normalized.includes(item)) ? 75 : 10,
+    greed: REWARD.some((item) => termBoundaryHit(normalized, item)) ? 75 : 10,
     trust: SUSPICIOUS_KEYWORDS.some((item) => normalized.includes(item)) ? 55 : 10,
     confusion: normalized.includes("update") || normalized.includes("support") ? 35 : 10,
     pressure_points: highlights.slice(0, 3).map((hit) => ({
@@ -178,6 +195,76 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+let formObserver = null;
+let initialized = false;
+
+function initDynamicFormMonitoring() {
+  if (initialized) return;
+  if (!("MutationObserver" in window)) return;
+  initialized = true;
+
+  formObserver = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      if (mutation.type !== "childList") continue;
+      const addedNodes = mutation.addedNodes;
+      if (!addedNodes) continue;
+      for (const node of addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.tagName === "FORM") {
+          attachSubmitGuardForNode(node);
+        }
+        const nestedForms = node.querySelectorAll("form");
+        nestedForms.forEach((f) => {
+          attachSubmitGuardForNode(f);
+        });
+      }
+    }
+  });
+
+  formObserver.observe(document.body, { childList: true, subtree: true });
+}
+
+function attachSubmitGuardForNode(form) {
+  if (form.dataset.cyberGuarded === "true") return;
+  form.dataset.cyberGuarded = "true";
+  form.classList.add("cyber-submit-guard");
+  form.addEventListener(
+    "submit",
+    (event) => {
+      if (bypassSubmitGuard) {
+        bypassSubmitGuard = false; // user chose "Proceed Anyway" for this submit
+        return;
+      }
+      const bs = (latestResult && latestResult.behavior_signals) || {};
+      const passwordFields = bs.password_fields || 0;
+      const hiddenInputs = bs.hidden_inputs || 0;
+      const otpFields = bs.otp_fields || 0;
+      const hasCredentialSignals = passwordFields > 0 || hiddenInputs > 5 || otpFields > 0;
+      const isHighRisk = currentRiskLevel === "High";
+      if (hasCredentialSignals && !isHighRisk) {
+        event.preventDefault();
+        event.stopPropagation();
+        showInterventionPanel(latestResult, { force: true, source: "form_submit" });
+        return;
+      }
+      if (currentRiskLevel !== "High") return;
+      event.preventDefault();
+      event.stopPropagation();
+      showInterventionPanel(latestResult, { force: true, source: "form_submit" });
+    },
+    true,
+  );
+}
+
+function cleanupDynamicFormMonitoring() {
+  if (formObserver) {
+    formObserver.disconnect();
+    formObserver = null;
+  }
+  initialized = false;
+}
+
+
 function highlightPage(phrases) {
   if (!phrases || phrases.length === 0 || !document.body) return;
   ensureCyberStyles();
@@ -188,18 +275,21 @@ function highlightPage(phrases) {
       if (!node.parentElement) return NodeFilter.FILTER_REJECT;
       const tag = node.parentElement.tagName;
       if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(tag)) return NodeFilter.FILTER_REJECT;
+      if (node.parentElement.closest(".cyber-highlight")) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
 
-  while (walker.nextNode() && nodes.length < MAX_HIGHLIGHTS) {
-    nodes.push(walker.currentNode);
-  }
-
   const regex = new RegExp(`\\b(${phrases.map(escapeRegExp).join("|")})\\b`, "gi");
+  while (walker.nextNode() && nodes.length < MAX_HIGHLIGHTS) {
+    const text = walker.currentNode.nodeValue;
+    if (!text) continue;
+    regex.lastIndex = 0;
+    if (regex.test(text)) nodes.push(walker.currentNode);
+  }
   nodes.forEach((node) => {
     const text = node.nodeValue;
-    if (!text || !regex.test(text)) return;
+    if (!text) return;
     const span = document.createElement("span");
     const fragment = document.createDocumentFragment();
     let lastIndex = 0;
@@ -232,7 +322,9 @@ function highlightPage(phrases) {
 
 function setInteractiveState(blocked) {
   ensureCyberStyles();
-  Array.from(document.querySelectorAll("a[href], button, [role='button'], input[type='submit'], input[type='button']")).forEach((el) => {
+  Array.from(document.querySelectorAll("a[href], button, [role='button'], input[type='submit'], input[type='button']"))
+    .filter((el) => !el.closest("#cybershield-intervention, #cybershield-banner"))
+    .forEach((el) => {
     if (blocked) {
       el.classList.add("cyber-blocked");
       el.dataset.cyberBlocked = "true";
@@ -252,10 +344,27 @@ function attachSubmitGuard(result) {
     form.addEventListener(
       "submit",
       (event) => {
+        if (bypassSubmitGuard) {
+          bypassSubmitGuard = false; // user chose "Proceed Anyway" for this submit
+          return;
+        }
+        const bs = (latestResult && latestResult.behavior_signals) || {};
+        const passwordFields = bs.password_fields || 0;
+        const hiddenInputs = bs.hidden_inputs || 0;
+        const otpFields = bs.otp_fields || 0;
+        const hasCredentialSignals = passwordFields > 0 || hiddenInputs > 5 || otpFields > 0;
+        const isHighRisk = currentRiskLevel === "High";
+        if (hasCredentialSignals && !isHighRisk) {
+          // Block if credential signals present even at Medium risk
+          event.preventDefault();
+          event.stopPropagation();
+          showInterventionPanel(latestResult, { force: true, source: "form_submit" });
+          return;
+        }
         if (currentRiskLevel !== "High") return;
         event.preventDefault();
         event.stopPropagation();
-        showInterventionPanel(result, { force: true, source: "form_submit" });
+        showInterventionPanel(latestResult, { force: true, source: "form_submit" });
       },
       true,
     );
@@ -263,6 +372,7 @@ function attachSubmitGuard(result) {
 }
 
 function showInterventionPanel(result, options = {}) {
+  if (!result) return;
   const overlayId = "cybershield-intervention";
   const existing = document.getElementById(overlayId);
   if (existing) existing.remove();
@@ -491,12 +601,12 @@ function showInterventionPanel(result, options = {}) {
   safeLabel.textContent = "Safe alternative";
   safeBox.appendChild(safeLabel);
 
-  const safeText = document.createElement("div");
-  safeText.style.marginTop = "8px";
-  safeText.style.fontSize = "13px";
-  safeText.style.color = "#ecfeff";
-  safeText.textContent = result.impact_forecast?.safe_alternative || "Use an official and trusted channel.";
-  safeBox.appendChild(safeText);
+  const safeTextEl = document.createElement("div");
+  safeTextEl.style.marginTop = "8px";
+  safeTextEl.style.fontSize = "13px";
+  safeTextEl.style.color = "#ecfeff";
+  safeTextEl.textContent = result.impact_forecast?.safe_alternative || "Use an official and trusted channel.";
+  safeBox.appendChild(safeTextEl);
 
   rightCol.appendChild(safeBox);
 
@@ -558,6 +668,10 @@ function showInterventionPanel(result, options = {}) {
   };
   document.getElementById("cyber-proceed").onclick = () => {
     if (options.force) {
+      // The submit that opened this panel was already cancelled, so arm a
+      // one-time bypass: without it the guard re-blocks every retry and
+      // "Proceed Anyway" can never actually proceed.
+      bypassSubmitGuard = true;
       currentRiskLevel = "Medium";
     }
     overlay.remove();
@@ -649,6 +763,7 @@ function showBanner(result) {
 }
 
 function applyResult(result) {
+  latestResult = result;
   currentRiskLevel = result.risk_level;
   highlightPage(result.highlights || []);
   attachSubmitGuard(result);
@@ -670,6 +785,9 @@ function scanCurrentPage() {
     signals: collectBehaviorSignals(),
   };
 
+  // Initialize dynamic form monitoring on first scan
+  initDynamicFormMonitoring();
+
   chrome.runtime.sendMessage({ type: "SCAN_PAGE", payload }, (response) => {
     if (response && response.ok && response.result) {
       applyResult(response.result);
@@ -690,3 +808,12 @@ chrome.runtime.onMessage.addListener((message) => {
     scanCurrentPage();
   }
 });
+
+// Auto-scan once when the content script is injected (document_idle),
+// so suspicious pages warn without the user opening the popup first.
+(function autoScanOnLoad() {
+  if (!window.location || !/^https?:$/.test(window.location.protocol)) return;
+  const run = () => setTimeout(scanCurrentPage, 600);
+  if (document.readyState === "complete" || document.readyState === "interactive") run();
+  else window.addEventListener("load", run, { once: true });
+})();

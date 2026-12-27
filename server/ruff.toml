@@ -1,0 +1,3 @@
+# BLE001: broad excepts are intentional resilience fallbacks (heuristic/feed failures must not 500 a scan).
+[lint]
+ignore = ["BLE001"]

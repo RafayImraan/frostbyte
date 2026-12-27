@@ -26,6 +26,7 @@ export type AnalysisResult = {
   url_findings: UrlFinding[];
   threat_intel_status: Record<string, string>;
   scan_status: string;
+  analysis_mode: string;
   ai_provider: string;
   ai_model: string;
   highlights: string[];
@@ -69,66 +70,40 @@ export type AnalysisResult = {
   created_at: string;
 };
 
-// Local development talks to the local FastAPI server. Production falls back to
-// the deployed API so a missing Vercel build variable cannot resolve to a
-// visitor's own localhost.
-const FALLBACK_API_BASE_URL =
-  process.env.NODE_ENV === "production"
-    ? "https://frostbyte-two.vercel.app"
-    : "http://localhost:8000";
 const HISTORY_KEY = "cybershield-history";
 const LATEST_KEY = "cybershield-latest";
 let inMemoryLatest: AnalysisResult | null = null;
 let persistPreference: boolean = true;
 const STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
 
-export function getApiBaseUrl() {
-  const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
-  return (configured || FALLBACK_API_BASE_URL).replace(/\/+$/, "");
+function apiPath(path: string) {
+  // In production (Vercel), same-origin API routes. In dev, proxy to Next.js
+  // API routes which forward to the backend with server-side API key.
+  return `/api${path}`;
 }
 
-export function getAuthHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (typeof window !== "undefined") {
-    const apiKey = localStorage.getItem("cybershield-api-key")?.trim();
-    if (apiKey) {
-      headers["Authorization"] = `Bearer ${apiKey}`;
-    }
-  }
-  return headers;
-}
-
-export function setApiKey(key: string) {
-  if (typeof window !== "undefined") {
-    localStorage.setItem("cybershield-api-key", key);
-  }
-}
-
-export function clearApiKey() {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem("cybershield-api-key");
-  }
+async function fetchJson(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(apiPath(path), {
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    ...init,
+  });
+  return res;
 }
 
 export async function analyzeMessage(message: string, consent: boolean): Promise<AnalysisResult> {
-  const response = await fetch(`${getApiBaseUrl()}/analyze`, {
+  const response = await fetchJson("/analyze", {
     method: "POST",
-    headers: getAuthHeaders(),
     body: JSON.stringify({ text: message, consent }),
   });
-
   if (!response.ok) {
     throw new Error("Analysis failed. Backend unavailable.");
   }
-
   const data = await response.json();
   return normalizeResult(data);
 }
 
 export async function fetchHistory(): Promise<AnalysisResult[]> {
-  const response = await fetch(`${getApiBaseUrl()}/history`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await fetchJson("/history");
   if (!response.ok) {
     throw new Error("Failed to fetch history.");
   }
@@ -137,14 +112,102 @@ export async function fetchHistory(): Promise<AnalysisResult[]> {
 }
 
 export async function fetchScan(scanId: string): Promise<AnalysisResult> {
-  const response = await fetch(`${getApiBaseUrl()}/scan/${scanId}`, {
-    headers: getAuthHeaders(),
-  });
+  const response = await fetchJson(`/scan/${scanId}`);
   if (!response.ok) {
     throw new Error("Failed to fetch scan.");
   }
   const data = await response.json();
   return normalizeResult(data);
+}
+
+export async function exportAll(format: "json" | "csv" = "json") {
+  const response = await fetchJson(`/export?format=${format}`);
+  if (!response.ok) {
+    throw new Error("Failed to export.");
+  }
+  return response;
+}
+
+export async function fetchMetrics() {
+  const response = await fetchJson("/metrics");
+  if (!response.ok) {
+    throw new Error("Failed to fetch metrics.");
+  }
+  return response.json();
+}
+
+export async function explainText(text: string, reasons: string[], riskLevel: string, scamProbability: number) {
+  const response = await fetchJson("/explain", {
+    method: "POST",
+    body: JSON.stringify({ text, reasons, risk_level: riskLevel, scam_probability: scamProbability }),
+  });
+  if (!response.ok) {
+    throw new Error("Explain failed.");
+  }
+  return response.json();
+}
+
+export async function submitReport(url: string, source?: string, notes?: string) {
+  const response = await fetchJson("/report", {
+    method: "POST",
+    body: JSON.stringify({ url, source, notes }),
+  });
+  if (!response.ok) {
+    throw new Error("Report failed.");
+  }
+  return response.json();
+}
+
+export async function scanImage(file: File, consent: boolean) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("consent", consent ? "true" : "false");
+  const response = await fetch(apiPath("/scan-image"), {
+    method: "POST",
+    body: formData,
+  });
+  if (!response.ok) {
+    throw new Error("Image scan failed.");
+  }
+  return response.json();
+}
+
+export async function fetchCampaigns() {
+  const response = await fetchJson("/campaigns");
+  if (!response.ok) {
+    throw new Error("Failed to fetch campaigns.");
+  }
+  return response.json();
+}
+
+// Kept for backward compatibility — API key is now server-side only.
+export function getApiKey(): string { return ""; }
+export function setApiKey(_key: string) {}
+export function clearApiKey() {}
+export function getAuthHeaders(): Record<string, string> { return {}; }
+
+function storageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Quota/private-mode: in-memory copy still works for this session.
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore unavailable storage.
+  }
 }
 
 function sanitizeForStorage(result: AnalysisResult): AnalysisResult {
@@ -172,11 +235,11 @@ export function saveLatest(result: AnalysisResult, persist?: boolean) {
   inMemoryLatest = result;
   if (!persistPreference) return;
   const sanitized = sanitizeForStorage(result);
-  localStorage.setItem(LATEST_KEY, JSON.stringify(sanitized));
-  localStorage.setItem(LATEST_KEY + "-meta", JSON.stringify({ storedAt: Date.now() }));
+  storageSet(LATEST_KEY, JSON.stringify(sanitized));
+  storageSet(LATEST_KEY + "-meta", JSON.stringify({ storedAt: Date.now() }));
   const history = getHistory();
   history.unshift(sanitized);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 50)));
+  storageSet(HISTORY_KEY, JSON.stringify(history.slice(0, 50)));
 }
 
 export function getLatest(): AnalysisResult | null {
@@ -184,34 +247,101 @@ export function getLatest(): AnalysisResult | null {
   if (inMemoryLatest) return inMemoryLatest;
   const meta = getStorageMeta();
   if (meta && isExpired(meta.storedAt)) {
-    localStorage.removeItem(LATEST_KEY);
-    localStorage.removeItem(LATEST_KEY + "-meta");
+    storageRemove(LATEST_KEY);
+    storageRemove(LATEST_KEY + "-meta");
     return null;
   }
-  const raw = localStorage.getItem(LATEST_KEY);
-  return raw ? normalizeResult(JSON.parse(raw)) : null;
+  const raw = storageGet(LATEST_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return normalizeResult(parsed as AnalysisResult);
+  } catch {
+    return null;
+  }
 }
 
 export function getHistory(): AnalysisResult[] {
   if (typeof window === "undefined") return [];
-  const raw = localStorage.getItem(HISTORY_KEY);
-  return raw ? (JSON.parse(raw) as AnalysisResult[]).map(normalizeResult) : [];
+  const raw = storageGet(HISTORY_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry) => entry && typeof entry === "object")
+      .map((entry) => normalizeResult(entry as AnalysisResult));
+  } catch {
+    return [];
+  }
 }
 
 function normalizeResult(data: AnalysisResult): AnalysisResult {
+  const d = (data && typeof data === "object" ? data : {}) as Partial<AnalysisResult> &
+    Record<string, unknown>;
+  const asArray = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const finiteOr = (value: unknown, fallback: number): number =>
+    typeof value === "number" && Number.isFinite(value) ? value : fallback;
+
+  const status = asObject(d.threat_intel_status) as Record<string, string>;
+  const conf = asObject(d.confidence) as Partial<AnalysisResult["confidence"]>;
+  const cf = asObject(d.threat_casefile) as Partial<AnalysisResult["threat_casefile"]>;
+  const mm = asObject(d.manipulation_map) as Partial<AnalysisResult["manipulation_map"]>;
+  const imp = asObject(d.impact_forecast) as Partial<AnalysisResult["impact_forecast"]>;
+
   return {
     ...data,
-    threat_intel_status: data.threat_intel_status ?? {
-      urlhaus: "unknown",
-      virustotal: "unknown",
+    id: typeof d.id === "string" ? d.id : "",
+    input: typeof d.input === "string" ? d.input : "",
+    scam_probability: finiteOr(d.scam_probability, 0),
+    risk_score: finiteOr(d.risk_score, 0),
+    risk_level:
+      d.risk_level === "High" || d.risk_level === "Medium" || d.risk_level === "Low"
+        ? d.risk_level
+        : "Low",
+    categories: {
+      safe: 1,
+      spam: 0,
+      phishing: 0,
+      financial_scam: 0,
+      crypto_scam: 0,
+      ...(asObject(d.categories) as Partial<CategoryScores>),
     },
-    scan_status: data.scan_status ?? "complete",
-    ai_provider: data.ai_provider ?? "heuristic-intelligence",
-    ai_model: data.ai_model ?? "behavioral-risk-engine",
-    highlights: data.highlights ?? [],
-    confidence: data.confidence ?? { low: 0, mid: 0, high: 0, confidence: 0 },
-    behavior_signals: data.behavior_signals ?? {},
-    threat_casefile: data.threat_casefile ?? {
+    reasons: asArray<string>(d.reasons),
+    patterns: asArray<string>(d.patterns),
+    url_findings: asArray<UrlFinding>(d.url_findings).map((finding) => {
+      const f = asObject(finding);
+      return {
+        url: typeof f.url === "string" ? f.url : "",
+        reputation: typeof f.reputation === "string" ? f.reputation : "Unknown",
+        domain_age_days: typeof f.domain_age_days === "number" ? f.domain_age_days : null,
+        phishing_similarity:
+          typeof f.phishing_similarity === "string" ? f.phishing_similarity : "Low",
+        notes: asArray<string>(f.notes),
+      };
+    }),
+    threat_intel_status:
+      Object.keys(status).length > 0 ? status : { urlhaus: "unknown", virustotal: "unknown" },
+    scan_status: typeof d.scan_status === "string" && d.scan_status ? d.scan_status : "complete",
+    analysis_mode: typeof d.analysis_mode === "string" && d.analysis_mode ? d.analysis_mode : "unknown",
+    ai_provider:
+      typeof d.ai_provider === "string" && d.ai_provider ? d.ai_provider : "heuristic-intelligence",
+    ai_model:
+      typeof d.ai_model === "string" && d.ai_model ? d.ai_model : "behavioral-risk-engine",
+    highlights: asArray<string>(d.highlights),
+    confidence: {
+      low: finiteOr(conf.low, 0),
+      mid: finiteOr(conf.mid, 0),
+      high: finiteOr(conf.high, 0),
+      confidence: finiteOr(conf.confidence, 0),
+    },
+    behavior_signals: asObject(d.behavior_signals),
+    threat_casefile: {
       archetype: "Unclassified Threat",
       victim_persona: "General-purpose target",
       operator_tactic: "Unknown",
@@ -219,27 +349,33 @@ function normalizeResult(data: AnalysisResult): AnalysisResult {
       next_move_prediction: "No prediction available.",
       possible_outcome: "Unknown",
       narrative: "No casefile available.",
-      immediate_actions: [],
-      campaign_signature: [],
       mutation_risk: 0,
+      ...cf,
+      immediate_actions: asArray<string>(cf.immediate_actions),
+      campaign_signature: asArray<string>(cf.campaign_signature),
     },
-    manipulation_map: data.manipulation_map ?? {
+    manipulation_map: {
       fear: 0,
       urgency: 0,
       authority: 0,
       greed: 0,
       trust: 0,
       confusion: 0,
-      pressure_points: [],
       summary: "No manipulation map available.",
+      ...mm,
+      pressure_points: asArray<AnalysisResult["manipulation_map"]["pressure_points"][number]>(
+        mm.pressure_points
+      ),
     },
-    impact_forecast: data.impact_forecast ?? {
+    impact_forecast: {
       primary_target: "Unknown",
       likely_damage: "Unknown",
       loss_window: "Unknown",
       intervention_message: "Pause and verify before taking action.",
       safe_alternative: "Use an official and trusted channel.",
-      escalation_path: [],
+      ...imp,
+      escalation_path: asArray<string>(imp.escalation_path),
     },
+    created_at: typeof d.created_at === "string" ? d.created_at : "",
   };
 }

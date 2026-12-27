@@ -1,290 +1,247 @@
+"use client";
+
 import Link from "next/link";
-import { FeatureCard } from "../components/FeatureCard";
-import { Logo } from "../components/Logo";
+import { motion } from "motion/react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { SiteHeader } from "../components/SiteHeader";
+import { SiteFooter } from "../components/SiteFooter";
+import { SignalFieldCanvas } from "../components/SignalFieldCanvas";
+import { LiveInspector } from "../components/LiveInspector";
+import { ForensicAnatomy } from "../components/ForensicAnatomy";
+import {
+  DomainRadarViz,
+  SignalWaveViz,
+  VerdictStampViz,
+} from "../components/ThreatVisualizers";
+import {
+  AnimatedCounter,
+  CINEMA_EASE,
+  CurtainReveal,
+  MagneticButton,
+  ReadingProgress,
+  Reveal,
+  ScamMarquee,
+  ScrollWordStrip,
+} from "../components/MotionPrimitives";
 
-const pillars = [
+const ENGINE_MODULES = [
   {
-    title: "Intent Reconstruction",
-    description:
-      "CyberShield identifies what the attacker is actually trying to obtain, whether that is credentials, payment, account access, or wallet approvals.",
+    num: "01",
+    title: "Pressure signals",
+    tag: "5 languages",
+    viz: SignalWaveViz,
   },
   {
-    title: "Manipulation Mapping",
-    description:
-      "The platform measures fear, urgency, authority abuse, reward bait, trust hijack, and confusion to expose the human pressure layer.",
+    num: "02",
+    title: "Link forensics",
+    tag: "Live feeds",
+    viz: DomainRadarViz,
   },
   {
-    title: "Attack Forecasting",
-    description:
-      "Each scan projects the likely next step and likely damage path so users and teams can intervene before compromise occurs.",
+    num: "03",
+    title: "Instant verdict",
+    tag: "Plain proof",
+    viz: VerdictStampViz,
   },
-  {
-    title: "Live Intervention",
-    description:
-      "The browser layer highlights risk, protects form submission, and gives a safe alternative when a high-risk flow is detected.",
-  },
-];
-
-const operations = [
-  {
-    title: "Message And Page Analysis",
-    description:
-      "Analyze suspicious messages, links, and page content through a combined intelligence pipeline of language signals, domain heuristics, and behavioral indicators.",
-  },
-  {
-    title: "Threat Casefile Generation",
-    description:
-      "Turn raw artifacts into an actionable casefile with attacker archetype, target persona, next-move prediction, and impact forecast.",
-  },
-  {
-    title: "Intervention Workflow",
-    description:
-      "Move from detection to action with safer alternatives, response guidance, and browser-side interruption before sensitive user input is submitted.",
-  },
-];
-
-const liveSignals = [
-  "Credential harvest pattern isolated",
-  "Authority abuse pressure cluster confirmed",
-  "OTP extraction path projected",
-  "Intervention layer armed for form submission",
-];
-
-const pathSteps = [
-  "Message lure enters analysis pipeline",
-  "Manipulation signals extracted and classified",
-  "Likely attacker objective reconstructed",
-  "Intervention layer blocks the risky handoff",
 ];
 
 export default function HomePage() {
   return (
-    <div className="px-6 py-8 md:px-14 lg:px-20 xl:px-24">
-      <header className="flex items-center justify-between gap-4 border-b border-slate-800/80 pb-6">
-        <Logo />
-        <nav className="hidden items-center gap-8 text-sm text-slate-400 md:flex">
-          <Link href="#capabilities" className="hover:text-white">
-            Capabilities
-          </Link>
-          <Link href="#operations" className="hover:text-white">
-            Operations
-          </Link>
-          <Link
-            href="/analyze"
-            className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 font-semibold text-cyan-100 transition hover:border-cyan-300/50 hover:bg-cyan-400/15"
-          >
-            Open Platform
-          </Link>
-        </nav>
-      </header>
+    <div className="min-h-screen bg-ink text-paper">
+      <ReadingProgress />
+      <SiteHeader active="home" />
 
-      <section className="relative mt-12 overflow-hidden rounded-[2.5rem] border border-slate-800/80 bg-[linear-gradient(180deg,rgba(6,11,22,0.94),rgba(2,6,14,0.98))] px-6 py-8 shadow-[0_30px_120px_rgba(2,6,23,0.55)] md:px-8 md:py-10 xl:px-10">
-        <div className="hero-orb hero-orb-left" />
-        <div className="hero-orb hero-orb-right" />
-        <div className="hero-ring hero-ring-one" />
-        <div className="hero-ring hero-ring-two" />
-        <div className="hero-scanline" />
-        <div className="signal-node signal-node-a" />
-        <div className="signal-node signal-node-b" />
-        <div className="signal-node signal-node-c" />
+      {/* 01 · FULL-BLEED INTERACTIVE CANVAS HERO */}
+      <section className="relative overflow-x-clip border-b border-darkline bg-ink">
+        <div className="pointer-events-none absolute inset-0">
+          <SignalFieldCanvas />
+        </div>
 
-        <div className="relative z-10 grid gap-12 lg:grid-cols-[1.02fr_0.98fr] lg:items-center">
-          <div className="space-y-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-[11px] uppercase tracking-[0.24em] text-cyan-200">
-              Real-Time Scam Detection And Intervention Platform
+        <div className="relative z-10 mx-auto grid min-h-[calc(100vh-66px)] max-w-[80rem] gap-12 px-5 py-14 sm:px-8 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-14 lg:py-20">
+          <div>
+            <h1 className="text-[clamp(3.6rem,8.4vw,7.4rem)] font-extrabold leading-[0.88] tracking-[-0.055em] text-paper">
+              <CurtainReveal delay={0.04}>Stop scams.</CurtainReveal>
+              <CurtainReveal delay={0.14}>
+                <span className="font-serif font-normal italic tracking-[-0.02em] text-accent">
+                  Not guesses.
+                </span>
+              </CurtainReveal>
+            </h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.28, ease: CINEMA_EASE }}
+              className="mt-7 max-w-md text-[18px] leading-7 text-inksoft"
+            >
+              Paste any message or link. See the trap in seconds.
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.38, ease: CINEMA_EASE }}
+              className="mt-9 flex flex-wrap items-center gap-4"
+            >
+              <MagneticButton>
+                <Link
+                  href="/analyze"
+                  className="btn-shutter inline-flex items-center gap-2 rounded-full bg-accent px-8 py-4 text-[15px] font-bold text-white shadow-signal transition-colors hover:bg-accentdark"
+                >
+                  Open analyzer
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </MagneticButton>
+              <a
+                href="#dissect"
+                className="inline-flex items-center gap-1.5 rounded-full border border-darklinestrong px-7 py-4 text-[15px] font-semibold text-paper transition-colors hover:border-paper hover:bg-paper/5"
+              >
+                See a trap
+              </a>
+            </motion.div>
+
+            {/* Minimal stats strip */}
+            <motion.dl
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.48, ease: CINEMA_EASE }}
+              className="mt-14 flex max-w-md flex-wrap items-center gap-8 border-t border-darkline pt-6"
+            >
+              <div>
+                <dd className="font-mono text-3xl font-bold leading-none text-paper">
+                  <AnimatedCounter to={600} suffix="+" />
+                </dd>
+                <dt className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-inkmuted">
+                  Patterns
+                </dt>
+              </div>
+              <span className="h-8 w-px bg-darkline" aria-hidden="true" />
+              <div>
+                <dd className="font-mono text-3xl font-bold leading-none text-paper">
+                  <AnimatedCounter to={5} />
+                </dd>
+                <dt className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-inkmuted">
+                  Languages
+                </dt>
+              </div>
+              <span className="h-8 w-px bg-darkline" aria-hidden="true" />
+              <div>
+                <dd className="flex items-center gap-2 font-mono text-3xl font-bold leading-none text-paper">
+                  <span className="h-2.5 w-2.5 rounded-full bg-ok" aria-hidden="true" />
+                  Live
+                </dd>
+                <dt className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-inkmuted">
+                  Feeds
+                </dt>
+              </div>
+            </motion.dl>
+          </div>
+
+          <LiveInspector />
+        </div>
+      </section>
+
+      {/* 02 · HIGH-VOLTAGE VERMILION TICKER */}
+      <ScamMarquee />
+
+      {/* 03 · FULL-BLEED RAZOR PAPER INTERACTIVE STAGE */}
+      <section id="dissect" className="relative bg-paper text-ink">
+        <div
+          aria-hidden="true"
+          className="paper-grid pointer-events-none absolute inset-0 opacity-65"
+        />
+        <div className="relative mx-auto max-w-[80rem] px-5 py-24 sm:px-8 lg:py-32">
+          <Reveal>
+            <div className="mb-12 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+              <h2 className="text-[clamp(2.4rem,5.4vw,4.5rem)] font-extrabold leading-[0.94] tracking-[-0.045em] text-ink">
+                Click the{" "}
+                <span className="font-serif font-normal italic text-accent">trap.</span>
+              </h2>
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-inkmuted">
+                Exhibit 01 &middot; Live Dissection
+              </span>
             </div>
+          </Reveal>
 
-            <div className="space-y-6">
-              <h1 className="max-w-4xl text-4xl font-display font-semibold leading-[0.98] text-white md:text-5xl xl:text-6xl">
-                A live interception layer for phishing, fraud, and malicious trust workflows.
-              </h1>
-              <p className="max-w-2xl text-base leading-8 text-slate-300 md:text-lg">
-                CyberShield combines scam detection, attacker-intent reconstruction, manipulation analysis,
-                and browser intervention into a single operational system designed to stop compromise before
-                users hand over credentials, money, or wallet access.
-              </p>
-            </div>
+          <Reveal delay={0.1}>
+            <ForensicAnatomy />
+          </Reveal>
+        </div>
+      </section>
 
-            <div className="flex flex-col gap-4 sm:flex-row">
+      {/* 04 · SCROLL-LINKED KINETIC TYPOGRAPHY */}
+      <ScrollWordStrip />
+
+      {/* 05 · MOTION-GRAPHIC ENGINE MODULES */}
+      <section className="mx-auto max-w-[80rem] px-5 py-24 sm:px-8 lg:py-28">
+        <Reveal>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 className="text-[clamp(2.2rem,5vw,4.2rem)] font-extrabold leading-[0.95] tracking-[-0.045em] text-paper">
+              How it{" "}
+              <span className="font-serif font-normal italic text-accent">catches it.</span>
+            </h2>
+            <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-inkmuted">
+              3-stage pipeline
+            </span>
+          </div>
+        </Reveal>
+
+        <div className="mt-14 grid gap-6 md:grid-cols-3">
+          {ENGINE_MODULES.map((mod, idx) => {
+            const Viz = mod.viz;
+            return (
+              <Reveal key={mod.num} delay={idx * 0.1}>
+                <motion.div
+                  whileHover={{ y: -6 }}
+                  transition={{ type: "spring", stiffness: 320, damping: 24 }}
+                  className="group rounded-[1.4rem] border border-darkline bg-inksurface p-5 transition-colors hover:border-accent/50"
+                >
+                  <Viz />
+                  <div className="mt-5 flex items-baseline justify-between gap-2">
+                    <h3 className="text-xl font-bold tracking-[-0.025em] text-paper">
+                      {mod.title}
+                    </h3>
+                    <span className="font-mono text-[11px] font-bold text-accent">
+                      {mod.num}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-mono text-[10.5px] uppercase tracking-[0.14em] text-inkmuted">
+                    {mod.tag}
+                  </p>
+                </motion.div>
+              </Reveal>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 06 · FULL-BLEED VERMILION POSTER CTA */}
+      <section className="relative overflow-hidden bg-accent text-ink">
+        <div className="mx-auto flex max-w-[80rem] flex-col items-start justify-between gap-10 px-5 py-20 sm:px-8 lg:flex-row lg:items-end lg:py-28">
+          <Reveal>
+            <h2 className="max-w-3xl text-[clamp(3rem,7.8vw,6.8rem)] font-extrabold leading-[0.88] tracking-[-0.055em] text-ink">
+              Check before
+              <br />
+              you{" "}
+              <span className="font-serif font-normal italic text-paper">click.</span>
+            </h2>
+          </Reveal>
+
+          <Reveal delay={0.12}>
+            <MagneticButton strength={0.32}>
               <Link
                 href="/analyze"
-                className="rounded-full bg-white px-6 py-3 text-center font-semibold text-slate-950 transition hover:bg-slate-200"
+                className="btn-shutter inline-flex items-center gap-3 rounded-full bg-ink px-9 py-5 text-[16px] font-bold text-paper transition-transform hover:scale-[1.03]"
               >
-                Analyze Threat Artifact
+                Launch scanner
+                <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
               </Link>
-              <Link
-                href="/history"
-                className="rounded-full border border-slate-700 px-6 py-3 text-center text-slate-200 transition hover:border-slate-500 hover:bg-slate-900/60"
-              >
-                View Command Center
-              </Link>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="glass-tile">
-                <p className="micro-label">Threat Forecast</p>
-                <p className="mt-3 text-2xl font-semibold text-white">Next-Step Aware</p>
-              </div>
-              <div className="glass-tile">
-                <p className="micro-label">Manipulation Map</p>
-                <p className="mt-3 text-2xl font-semibold text-cyan-200">6 Signal Classes</p>
-              </div>
-              <div className="glass-tile">
-                <p className="micro-label">Intervention Layer</p>
-                <p className="mt-3 text-2xl font-semibold text-emerald-300">Browser Active</p>
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-slate-800 bg-slate-950/55 p-4">
-              <p className="micro-label">Live Signal Stream</p>
-              <div className="mt-4 space-y-3">
-                {liveSignals.map((signal, index) => (
-                  <div
-                    key={signal}
-                    className="signal-feed-item"
-                    style={{ animationDelay: `${index * 1.35}s` }}
-                  >
-                    <span className="signal-dot" />
-                    <span>{signal}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="relative">
-            <div className="hero-panel">
-              <div className="hero-panel-top">
-                <div>
-                  <p className="micro-label">Live Interception Console</p>
-                  <h2 className="mt-2 text-xl font-display text-white">Authority Fraud Detection</h2>
-                </div>
-                <div className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200">
-                  Intervention Active
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-4">
-                <div className="hero-content-card">
-                  <div className="hero-content-overlay" />
-                  <p className="micro-label">Observed content</p>
-                  <p className="mt-3 text-sm leading-7 text-slate-200">
-                    Urgent: your bank noticed suspicious activity. Verify immediately at
-                    <span className="text-cyan-300"> http://paypal-secure-login.xyz</span> or your account will be suspended.
-                  </p>
-                </div>
-
-                <div className="intercept-grid">
-                  <div className="intercept-stat">
-                    <p className="micro-label">Casefile</p>
-                    <p className="mt-3 text-xl font-semibold text-white">Authority Fraud</p>
-                  </div>
-                  <div className="intercept-stat intercept-stat-amber">
-                    <p className="micro-label">Likely Next Move</p>
-                    <p className="mt-3 text-xl font-semibold text-amber-300">OTP Capture</p>
-                  </div>
-                  <div className="intercept-stat intercept-stat-green">
-                    <p className="micro-label">Safeguard</p>
-                    <p className="mt-3 text-xl font-semibold text-emerald-300">Submission Blocked</p>
-                  </div>
-                </div>
-
-                <div className="trace-panel">
-                  <div className="trace-rail" />
-                  <p className="micro-label">Projected attack path</p>
-                  <div className="mt-4 space-y-4">
-                    {pathSteps.map((step, index) => (
-                      <div key={step} className="trace-step">
-                        <span
-                          className="trace-step-index"
-                          style={{ animationDelay: `${index * 1.1}s` }}
-                        >
-                          {index + 1}
-                        </span>
-                        <span className="text-sm leading-6 text-slate-200">{step}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-rose-400/15 bg-rose-500/10 px-4 py-4 text-sm text-rose-100">
-                  Manipulation pressure identified across fear, urgency, and authority abuse.
-                </div>
-                <div className="rounded-2xl border border-cyan-400/15 bg-cyan-500/10 px-4 py-4 text-sm text-cyan-100">
-                  Forecast path: spoof login to credential entry to OTP prompt to account takeover.
-                </div>
-                <div className="rounded-2xl border border-emerald-400/15 bg-emerald-500/10 px-4 py-4 text-sm text-emerald-100">
-                  Safe alternative: open the official banking portal manually and verify through a trusted contact path.
-                </div>
-              </div>
-            </div>
-
-            <div className="hero-connector hero-connector-one" />
-            <div className="hero-connector hero-connector-two" />
-          </div>
+            </MagneticButton>
+          </Reveal>
         </div>
       </section>
 
-      <section id="capabilities" className="section-shell mt-24">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Core Capabilities</p>
-            <h2 className="mt-3 text-3xl font-display text-white">Built for modern social-engineering defense</h2>
-          </div>
-          <p className="max-w-2xl text-sm leading-7 text-slate-400">
-            CyberShield is designed to move beyond simple URL or keyword checks and into operational
-            decision support for real-world scam and impersonation workflows.
-          </p>
-        </div>
-
-        <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {pillars.map((pillar) => (
-            <FeatureCard key={pillar.title} title={pillar.title} description={pillar.description} />
-          ))}
-        </div>
-      </section>
-
-      <section id="operations" className="section-shell mt-24">
-        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Operational Sequence</p>
-            <h2 className="mt-3 text-3xl font-display text-white">A continuous flow from detection to disruption</h2>
-          </div>
-          <p className="max-w-2xl text-sm leading-7 text-slate-400">
-            The platform is designed as a chain of defensive actions, turning raw suspicious artifacts
-            into attacker intelligence and then into safer user outcomes.
-          </p>
-        </div>
-        <div className="grid gap-6 lg:grid-cols-3">
-        {operations.map((item) => (
-          <FeatureCard key={item.title} title={item.title} description={item.description} />
-        ))}
-        </div>
-      </section>
-
-      <section className="section-shell mt-24 mb-10 grid gap-8 xl:grid-cols-[1.15fr_0.85fr]">
-        <div className="outcome-panel">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Operational Outcome</p>
-          <div className="mt-5 space-y-4 text-sm leading-7 text-slate-300">
-            <p>Users receive detection, explanation, and action guidance within a single workflow.</p>
-            <p>Security teams get structured casefiles, campaign patterns, and safer response recommendations.</p>
-            <p>The browser layer shifts protection from passive alerting to active interruption at the moment of risk.</p>
-          </div>
-        </div>
-
-        <div className="positioning-panel">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Platform Positioning</p>
-          <h3 className="mt-4 text-2xl font-display leading-tight text-white">
-            CyberShield is a real-time scam detection and intervention platform designed for high-risk trust workflows.
-          </h3>
-          <Link
-            href="/analyze"
-            className="mt-6 inline-flex rounded-full border border-cyan-400/30 bg-cyan-400/10 px-6 py-3 font-semibold text-cyan-100 transition hover:border-cyan-300/50 hover:bg-cyan-400/15"
-          >
-            Enter Platform
-          </Link>
-        </div>
-      </section>
+      <SiteFooter />
     </div>
   );
 }

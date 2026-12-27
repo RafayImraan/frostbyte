@@ -14,13 +14,25 @@ const FINANCIAL = ["send payment", "transfer funds", "wire", "gift card", "bank 
 const CRYPTO = ["crypto wallet", "seed phrase", "airdrop", "wallet", "bitcoin", "eth"];
 const SUSPICIOUS_KEYWORDS = ["login", "verify", "secure", "update", "claim", "wallet", "seed"];
 
+function termBoundaryHit(text, phrase) {
+  let idx = text.indexOf(phrase);
+  while (idx !== -1) {
+    const beforeOk = idx === 0 || !/[a-z0-9]/i.test(text[idx - 1]);
+    const endIdx = idx + phrase.length;
+    const afterOk = phrase.length > 4 || endIdx >= text.length || !/[a-z0-9]/i.test(text[endIdx]);
+    if (beforeOk && afterOk) return true;
+    idx = text.indexOf(phrase, idx + 1);
+  }
+  return false;
+}
+
 function localHeuristicScan(text, url) {
   const normalized = text.toLowerCase();
   const highlights = [];
   let score = 10;
 
   const addHits = (phrases, weight, reason) => {
-    const hits = phrases.filter((p) => normalized.includes(p));
+    const hits = phrases.filter((p) => termBoundaryHit(normalized, p));
     if (hits.length) {
       score += weight;
       hits.forEach((hit) => {
@@ -160,6 +172,12 @@ test("caps scam_probability at 95", () => {
   assert.ok(result.scam_probability <= 95);
 });
 
+test("does not flag benign words containing trigger substrings", () => {
+  const result = localHeuristicScan("We are together now, dinner is hotpot at the ethnic place.", "https://example.com");
+  assert.strictEqual(result.risk_level, "Low");
+  assert.ok(!result.reasons.some((r) => r.includes("Crypto")));
+});
+
 test("caps risk_score at 100", () => {
   const text = "act now immediately urgent account suspended send payment wire transfer crypto wallet seed phrase you won free money lottery";
   const result = localHeuristicScan(text, "https://evil.com");
@@ -241,6 +259,52 @@ test("returns zero behavior score for clean page", () => {
   const signals = collectBehaviorSignals(doc);
   assert.strictEqual(signals.behavior_score, 0);
   assert.strictEqual(signals.behavior_reasons.length, 0);
+});
+
+// ─── Wiring regression checks (autopsy 2026-12-26): shipped files, not copies ───
+const fs = require("fs");
+const path = require("path");
+const extDir = path.join(__dirname, "..");
+const manifest = JSON.parse(fs.readFileSync(path.join(extDir, "manifest.json"), "utf8"));
+const contentSrc = fs.readFileSync(path.join(extDir, "content.js"), "utf8");
+const popupSrc = fs.readFileSync(path.join(extDir, "popup.js"), "utf8");
+
+test("manifest declares content_scripts (auto-scan wiring)", () => {
+  assert.ok(Array.isArray(manifest.content_scripts) && manifest.content_scripts.length > 0);
+  assert.ok(manifest.content_scripts[0].js.includes("content.js"));
+});
+
+test("content.js parses and uses childList MutationObserver type", () => {
+  assert.ok(contentSrc.includes('"childList"'));
+  assert.ok(!contentSrc.includes('"childAdded"'));
+});
+
+test("content.js has no duplicate safeText identifier (fatal SyntaxError regression)", () => {
+  const constDecls = contentSrc.match(/const safeText\b/g) || [];
+  assert.strictEqual(constDecls.length, 0);
+});
+
+test("popup.js has exactly one report-admin handler and settings init", () => {
+  const handlers = popupSrc.match(/getElementById\("report-admin"\)\.addEventListener/g) || [];
+  assert.strictEqual(handlers.length, 1);
+  assert.ok(popupSrc.includes("api-key-input"));
+});
+
+const backgroundSrc = fs.readFileSync(path.join(extDir, "background.js"), "utf8");
+
+test("background polling survives service-worker restarts (top-level listener)", () => {
+  assert.ok(backgroundSrc.includes("pollScanTabs"));
+  assert.ok(!backgroundSrc.includes("removeListener(listener)"));
+});
+
+test("intervention panel buttons excluded from blocked state; Proceed arms bypass", () => {
+  assert.ok(contentSrc.includes('closest("#cybershield-intervention'));
+  assert.ok(contentSrc.includes("bypassSubmitGuard = true"));
+});
+
+test("content.js has exactly one escapeRegExp definition", () => {
+  const decls = contentSrc.match(/function escapeRegExp/g) || [];
+  assert.strictEqual(decls.length, 1);
 });
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);

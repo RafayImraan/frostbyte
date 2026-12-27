@@ -232,14 +232,14 @@ class TestInspectDomain:
     def test_known_bad_domain(self):
         finding = inspect_domain("https://paypal-secure-login.xyz/login")
         assert finding.reputation == "Known scam domain"
-        assert finding.domain_age_days == 2
+        assert finding.domain_age_days is None  # unknown: no WHOIS lookup performed
         assert "Listed in local scam database" in finding.notes
 
     def test_suspicious_tld(self):
         finding = inspect_domain("https://cool-site.xyz/page")
         assert finding.reputation == "Suspicious"
         assert "Suspicious TLD detected" in finding.notes
-        assert finding.domain_age_days == 7
+        assert finding.domain_age_days is None  # unknown: no WHOIS lookup performed
 
     def test_brand_impersonation(self):
         finding = inspect_domain("https://secure-amazon-login.com/verify")

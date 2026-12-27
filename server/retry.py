@@ -42,7 +42,7 @@ async def retry_async(
         except (httpx.TimeoutException, httpx.ConnectError, httpx.ReadError) as exc:
             last_error = exc
             logger.warning("Attempt %d/%d failed: %s", attempt + 1, max_retries + 1, exc)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Unexpected error on attempt %d/%d: %s", attempt + 1, max_retries + 1, exc)
             return None
 
@@ -81,7 +81,7 @@ def retry_sync(
         except (httpx.TimeoutException, httpx.ConnectError, httpx.ReadError) as exc:
             last_error = exc
             logger.warning("Attempt %d/%d failed: %s", attempt + 1, max_retries + 1, exc)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Unexpected error on attempt %d/%d: %s", attempt + 1, max_retries + 1, exc)
             return None
 

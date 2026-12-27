@@ -1,11 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AnalysisResult, fetchScan, getApiBaseUrl, getAuthHeaders, getLatest, saveLatest } from "../../lib/api";
-import { Logo } from "../../components/Logo";
-import { RiskMeter } from "../../components/RiskMeter";
-import { ThreatFeedStatus } from "../../components/ThreatFeedStatus";
+import {
+  AnimatedList,
+  CollapsiblePanel,
+  ConsoleHeader,
+  CountUp,
+  EmptyState,
+  MetricTile,
+  RadarVisual,
+  RiskDial,
+  SplitText,
+  SpotlightCard,
+  StatusPill,
+  type Tone,
+} from "../../components/analysis/AnalysisUI";
+import { SiteFooter } from "../../components/SiteFooter";
+import { ReadingProgress } from "../../components/MotionPrimitives";
 
 const manipulationKeys = [
   { key: "fear", label: "Fear" },
@@ -16,20 +29,57 @@ const manipulationKeys = [
   { key: "confusion", label: "Confusion" },
 ] as const;
 
-function StatTile({ label, value, tone = "text-white" }: { label: string; value: string; tone?: string }) {
-  return (
-    <div className="metric-card">
-      <p className="micro-label">{label}</p>
-      <p className={`mt-3 text-xl font-semibold ${tone}`}>{value}</p>
-    </div>
-  );
+const categoryLabels: Record<string, string> = {
+  safe: "Safe",
+  spam: "Spam",
+  phishing: "Phishing",
+  financial_scam: "Financial scam",
+  crypto_scam: "Crypto scam",
+};
+
+const modeLabels: Record<string, string> = {
+  "ml-model": "ML model",
+  "heuristic-fallback": "Heuristic fallback",
+  "ml-with-heuristic": "ML + heuristic",
+  unknown: "Unknown",
+};
+
+const sourceLabels: Record<string, string> = {
+  urlhaus: "URLhaus",
+  virustotal: "VirusTotal",
+  openphish: "OpenPhish",
+  phishtank_feed: "PhishTank feed",
+};
+
+function formatMode(mode: string) {
+  return modeLabels[mode] ?? mode;
+}
+
+function formatCategory(key: string) {
+  return categoryLabels[key] ?? key.replace(/_/g, " ");
+}
+
+function statusMeta(status: string): { label: string; tone: Tone } {
+  if (status === "hit") return { label: "Match", tone: "rose" };
+  if (status === "pending") return { label: "Pending", tone: "amber" };
+  if (status === "rate_limited") return { label: "Rate limited", tone: "amber" };
+  if (status === "error") return { label: "Error", tone: "rose" };
+  if (status === "ok") return { label: "Checked", tone: "emerald" };
+  if (status === "cached") return { label: "Cached", tone: "emerald" };
+  if (status === "no_key") return { label: "Key missing", tone: "cyan" };
+  if (status === "not_applicable") return { label: "Not applicable", tone: "cyan" };
+  return { label: status.replace(/_/g, " "), tone: "cyan" };
+}
+
+function formatDomainAge(days: number | null) {
+  return days === null ? "Unknown" : `${days.toLocaleString()} days`;
 }
 
 export default function ResultsPage() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [explanation, setExplanation] = useState("");
   const [explaining, setExplaining] = useState(false);
-  const router = useRouter();
+  const [pollError, setPollError] = useState<string | null>(null);
 
   useEffect(() => {
     setResult(getLatest());
@@ -42,8 +92,10 @@ export default function ResultsPage() {
         const updated = await fetchScan(result.id);
         setResult(updated);
         saveLatest(updated);
+        setPollError(null);
         if (updated.scan_status !== "pending") clearInterval(interval);
       } catch {
+        setPollError("Threat intelligence enrichment could not be refreshed. The last available casefile is shown below.");
         clearInterval(interval);
       }
     }, 3500);
@@ -52,14 +104,17 @@ export default function ResultsPage() {
 
   if (!result) {
     return (
-      <div className="app-shell">
-        <Logo />
-        <div className="mt-10 intelligence-panel" role="region" aria-label="No analysis found">
-          <p className="text-slate-300">No analysis found. Run a scan to see the current intelligence output.</p>
-          <button className="app-button-primary mt-4" aria-label="Open Analyzer" onClick={() => router.push("/analyze")}>
-            Open Analyzer
-          </button>
+      <div className="analysis-page">
+        <ConsoleHeader active="results" />
+        <div className="analysis-shell">
+          <EmptyState
+            title="No active casefile yet."
+            description="Run a scan to generate the current intelligence output, including detection evidence, attacker intent, and safer response guidance."
+            actionLabel="Open analyzer"
+            href="/analyze"
+          />
         </div>
+        <SiteFooter />
       </div>
     );
   }
@@ -67,229 +122,498 @@ export default function ResultsPage() {
   const casefile = result.threat_casefile;
   const impact = result.impact_forecast;
   const manipulation = result.manipulation_map;
-  const riskTone =
-    result.risk_level === "High" ? "text-rose-300" : result.risk_level === "Medium" ? "text-amber-300" : "text-emerald-300";
+  const riskTone: Tone =
+    result.risk_level === "High" ? "rose" : result.risk_level === "Medium" ? "amber" : "emerald";
+  const scanTone: Tone = result.scan_status === "pending" ? "amber" : "emerald";
+  const confidencePct = Math.round(result.confidence.confidence * 100);
   const topCategory = Object.entries(result.categories).sort((a, b) => b[1] - a[1])[0];
+  const modeLabel = formatMode(result.analysis_mode);
+  const intelEntries = Object.entries(result.threat_intel_status);
+  const createdAt = new Date(result.created_at).toLocaleString();
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <Logo />
-        <div className="app-actions">
-          <button className="app-button-secondary" aria-label="Start new scan" onClick={() => router.push("/analyze")}>
-            New Scan
-          </button>
-          <button className="app-button-secondary" aria-label="Open command center" onClick={() => router.push("/history")}>
-            Command Center
-          </button>
-        </div>
-      </header>
+    <div className="analysis-page">
+      <ReadingProgress />
+      <ConsoleHeader active="results" />
 
-      <section className="mt-10 intelligence-grid">
-        <div className="space-y-6">
-          <div className="intelligence-panel" role="region" aria-label="Threat Casefile">
-            <p className="micro-label">Threat Casefile</p>
-            <div className="mt-4 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-              <div>
-                <h1 className="text-3xl font-display text-white md:text-4xl">{casefile.archetype}</h1>
-                <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-300 md:text-base">{casefile.narrative}</p>
-              </div>
-              <div className="metric-card min-w-[220px]">
-                <p className="micro-label">Predicted attacker success</p>
-                <p className={`mt-3 text-3xl font-semibold ${riskTone}`}>{result.scam_probability}%</p>
-              </div>
+      <div className="analysis-shell">
+        <section className="analysis-result-hero">
+          <div>
+            <div className="analysis-result-kicker-row">
+              <p className="section-kicker">Threat casefile</p>
+              <StatusPill label={`Scan ${result.scan_status}`} tone={scanTone} />
             </div>
-
-            <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <StatTile label="Risk Level" value={result.risk_level.toUpperCase()} tone={riskTone} />
-              <StatTile label="Victim Persona" value={casefile.victim_persona} />
-              <StatTile label="Primary Target" value={impact.primary_target} />
-              <StatTile label="Mutation Risk" value={`${casefile.mutation_risk}/100`} tone="text-cyan-300" />
+            <h1 className="analysis-title">
+              <SplitText text={casefile.archetype} />
+            </h1>
+            <p className="analysis-copy">{casefile.narrative}</p>
+            <div className="analysis-meta-row">
+              <span>{createdAt}</span>
+              <span>{modeLabel}</span>
+              <span>{result.ai_provider}</span>
+              <span>{topCategory ? `${formatCategory(topCategory[0])} ${Math.round(topCategory[1] * 100)}%` : "No category signal"}</span>
+            </div>
+            <div className="analysis-hero-actions">
+              <Link href="/analyze" className="cta-primary btn-tactile">
+                New scan <span aria-hidden="true">&rarr;</span>
+              </Link>
+              <Link href="/history" className="cta-secondary">
+                Open history
+              </Link>
             </div>
           </div>
 
-          <div className="grid gap-6 xl:grid-cols-[1.02fr_0.98fr]">
-            <div className="intelligence-panel" role="region" aria-label="Evidence And Confidence">
-              <p className="micro-label">Evidence And Confidence</p>
-              <div className="mt-4 flex items-center justify-between gap-4">
-                <div className="text-xs text-slate-400">
-                  <p>{new Date(result.created_at).toLocaleString()}</p>
-                  <p>{Math.round(result.confidence.confidence * 100)}% confidence</p>
-                </div>
-                <div className="text-right text-xs text-slate-500">
-                  {topCategory ? `${topCategory[0].replace("_", " ")} ${Math.round(topCategory[1] * 100)}%` : "Unknown"}
-                </div>
-              </div>
-              <p className="mt-5 whitespace-pre-line rounded-[1.5rem] border border-slate-800 bg-slate-950/75 p-5 text-sm leading-7 text-slate-200">
-                {result.input}
-              </p>
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
-                <RiskMeter score={result.risk_score} />
-                <div className="metric-card">
-                  <p className="micro-label">Confidence Band</p>
-                  <p className="mt-3 text-sm leading-7 text-slate-300">
-                    Low {Math.round(result.confidence.low * 100)}% / Mid {Math.round(result.confidence.mid * 100)}% / High {Math.round(result.confidence.high * 100)}%
-                  </p>
-                </div>
-              </div>
-            </div>
+          <SpotlightCard accent={riskTone} className="analysis-risk-card">
+            <RiskDial
+              score={result.risk_score}
+              level={result.risk_level}
+              probability={result.scam_probability}
+              confidence={result.confidence.confidence}
+            />
+          </SpotlightCard>
+        </section>
 
-            <div className="space-y-6">
-              <ThreatFeedStatus
-                statusMap={result.threat_intel_status}
-                scanStatus={result.scan_status}
-                aiProvider={result.ai_provider}
-                aiModel={result.ai_model}
-              />
-              <div className="intelligence-panel" role="region" aria-label="Threat DNA">
-                <p className="micro-label">Threat DNA</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {casefile.campaign_signature.length ? (
-                    casefile.campaign_signature.map((tag) => (
-                      <span key={tag} className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs text-cyan-200">
-                        {tag}
-                      </span>
-                    ))
+        {result.scan_status === "pending" ? (
+          <div className="analysis-pending-strip" role="status" aria-live="polite">
+            <RadarVisual label="Threat intelligence enrichment in progress" />
+            <div>
+              <strong>Threat intelligence enrichment in progress</strong>
+              <p>URL reputation and domain checks are still running. This casefile refreshes automatically until the scan completes.</p>
+            </div>
+          </div>
+        ) : null}
+
+        {pollError ? (
+          <p className="analysis-alert" role="alert">
+            {pollError}
+          </p>
+        ) : null}
+
+        <section className="analysis-metrics-grid" aria-label="Casefile summary metrics">
+          <MetricTile
+            label="Effective severity"
+            value={result.risk_level}
+            detail={`Risk score ${result.risk_score}/100`}
+            tone={riskTone}
+          />
+          <MetricTile
+            label="Risk estimate (uncalibrated)"
+            value={<CountUp value={result.scam_probability} suffix="%" />}
+            detail="Weighted risk score from heuristics/model — not a calibrated probability."
+            tone="amber"
+          />
+          <MetricTile
+            label="Heuristic confidence"
+            value={<CountUp value={confidencePct} suffix="%" />}
+            detail={`Low ${Math.round(result.confidence.low * 100)}% / Mid ${Math.round(result.confidence.mid * 100)}% / High ${Math.round(result.confidence.high * 100)}%`}
+            tone="cyan"
+          />
+          <MetricTile
+            label="Detection mode"
+            value={modeLabel}
+            detail={`${result.ai_provider} / ${result.ai_model}`}
+            tone="emerald"
+          />
+        </section>
+
+        <section className="analysis-result-grid">
+          <div className="analysis-result-main">
+            <CollapsiblePanel
+              eyebrow="Observed detection evidence"
+              title="Why this artifact was flagged"
+              badge={`${result.reasons.length} signals`}
+              tone="rose"
+              defaultOpen
+            >
+              <div className="analysis-evidence-grid">
+                <div>
+                  <p className="analysis-subhead">Submitted artifact</p>
+                  <pre className="analysis-excerpt">{result.input}</pre>
+                </div>
+                <div className="analysis-evidence-summary">
+                  <div>
+                    <span>Risk score</span>
+                    <strong>{result.risk_score}/100</strong>
+                  </div>
+                  <div>
+                    <span>Confidence</span>
+                    <strong>{confidencePct}%</strong>
+                  </div>
+                  <div>
+                    <span>Top category</span>
+                    <strong>{topCategory ? formatCategory(topCategory[0]) : "Unknown"}</strong>
+                  </div>
+                  <div>
+                    <span>URL artifacts</span>
+                    <strong>{result.url_findings.length}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="analysis-two-col">
+                <div>
+                  <h3 className="analysis-subhead">Reasoning signals</h3>
+                  {result.reasons.length ? (
+                    <AnimatedList className="analysis-signal-list">
+                      {result.reasons.map((reason) => (
+                        <div key={reason} className="analysis-signal-item">
+                          <span className="analysis-signal-mark" aria-hidden="true" />
+                          <span>{reason}</span>
+                        </div>
+                      ))}
+                    </AnimatedList>
                   ) : (
-                    <span className="text-sm text-slate-400">No signature tokens captured.</span>
+                    <p className="analysis-copy-sm">No reasoning signals were returned.</p>
                   )}
                 </div>
-                <div className="mt-6 signal-list">
-                  {result.reasons.map((reason) => (
-                    <div key={reason} className="signal-list-item text-sm text-slate-200">
-                      {reason}
+
+                <div>
+                  <h3 className="analysis-subhead">Highlighted phrases</h3>
+                  {result.highlights.length ? (
+                    <div className="analysis-tag-cloud">
+                      {result.highlights.map((highlight) => (
+                        <span key={highlight} className="analysis-tag analysis-tag-lime">
+                          {highlight}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="analysis-copy-sm">No highlighted phrases were returned.</p>
+                  )}
+
+                  <h3 className="analysis-subhead analysis-subhead-spaced">Detected patterns</h3>
+                  {result.patterns.length ? (
+                    <div className="analysis-tag-cloud">
+                      {result.patterns.map((pattern) => (
+                        <span key={pattern} className="analysis-tag analysis-tag-cyan">
+                          {pattern}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="analysis-copy-sm">No behavior patterns were returned.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="analysis-category-block">
+                <h3 className="analysis-subhead">Category signals</h3>
+                <div className="analysis-category-grid">
+                  {Object.entries(result.categories).map(([key, value]) => (
+                    <div key={key} className="analysis-category-row">
+                      <div className="analysis-category-label">
+                        <span>{formatCategory(key)}</span>
+                        <strong>{Math.round(value * 100)}%</strong>
+                      </div>
+                      <div
+                        className="analysis-meter"
+                        role="meter"
+                        aria-label={`${formatCategory(key)} score: ${Math.round(value * 100)} percent`}
+                        aria-valuenow={Math.round(value * 100)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <span style={{ width: `${Math.min(100, Math.max(0, value * 100))}%` }} />
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
+            </CollapsiblePanel>
 
-        <div className="space-y-6">
-          <div className="intelligence-panel" role="region" aria-label="Attack Forecast">
-            <p className="micro-label">Attack Forecast</p>
-            <div className="mt-4 signal-list">
-              <div className="signal-list-item">
-                <p className="micro-label">Likely next move</p>
-                <p className="mt-2 text-sm leading-7 text-slate-200">{casefile.next_move_prediction}</p>
-              </div>
-              <div className="signal-list-item">
-                <p className="micro-label">Likely damage</p>
-                <p className="mt-2 text-sm leading-7 text-slate-200">{impact.likely_damage}</p>
-              </div>
-              <div className="signal-list-item">
-                <p className="micro-label">Loss window</p>
-                <p className="mt-2 text-sm leading-7 text-slate-200">{impact.loss_window}</p>
-              </div>
-              <div className="rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4">
-                <p className="micro-label text-amber-200">Intervention</p>
-                <p className="mt-2 text-sm leading-7 text-amber-50">{impact.intervention_message}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="intelligence-panel" role="region" aria-label="Psychological Manipulation Map">
-            <p className="micro-label">Psychological Manipulation Map</p>
-            <p className="mt-3 text-sm leading-7 text-slate-300">{manipulation.summary}</p>
-            <div className="mt-5 space-y-3">
-              {manipulationKeys.map(({ key, label }) => {
-                const value = manipulation[key];
-                return (
-                  <div key={key}>
-                    <div className="flex items-center justify-between text-xs text-slate-400">
-                      <span>{label}</span>
-                      <span>{value}/100</span>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-slate-800" role="meter" aria-label={`${label} score: ${value} out of 100`} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-                      <div
-                        className="h-2 rounded-full bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500"
-                        style={{ width: `${value}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-6 signal-list">
-              {manipulation.pressure_points.map((point, index) => (
-                <div key={`${point.trigger}-${index}`} className="signal-list-item">
-                  <p className="micro-label text-rose-200">{point.label}</p>
-                  <p className="mt-2 text-sm text-white">{point.trigger}</p>
-                  <p className="mt-2 text-xs leading-6 text-slate-400">{point.meaning}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="intelligence-panel" role="region" aria-label="Safer Response Playbook">
-            <p className="micro-label">Safer Response Playbook</p>
-            <div className="mt-4 signal-list">
-              {casefile.immediate_actions.map((action) => (
-                <div key={action} className="signal-list-item text-sm leading-7 text-slate-200">
-                  {action}
-                </div>
-              ))}
-            </div>
-            <div className="mt-5 rounded-2xl border border-cyan-400/20 bg-cyan-400/10 p-4">
-              <p className="micro-label text-cyan-200">Safe Alternative</p>
-              <p className="mt-2 text-sm leading-7 text-cyan-50">{impact.safe_alternative}</p>
-            </div>
-            <div className="mt-5 scan-rail pl-6">
-              <div className="signal-list">
-                {impact.escalation_path.map((step, index) => (
-                  <div key={step} className="signal-list-item">
-                    <div className="flex items-start gap-3">
-                      <span className="trace-step-index mt-0.5">{index + 1}</span>
-                      <span className="text-sm leading-6 text-slate-200">{step}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="intelligence-panel" role="region" aria-label="AI Copilot Brief">
-            <p className="micro-label">AI Copilot Brief</p>
-            <p className="mt-3 text-sm leading-7 text-slate-400">
-              Generate a structured explanation for security reporting, user education, and incident response workflows.
-            </p>
-            <button
-              className="app-button-primary mt-4"
-              aria-label="Generate brief"
-              onClick={async () => {
-                setExplaining(true);
-                try {
-                  const res = await fetch(`${getApiBaseUrl()}/explain`, {
-                    method: "POST",
-                    headers: getAuthHeaders(),
-                    body: JSON.stringify({
-                      text: result.input,
-                      reasons: result.reasons,
-                      risk_level: result.risk_level,
-                      scam_probability: result.scam_probability,
-                    }),
-                  });
-                  const data = await res.json();
-                  setExplanation(data.explanation || "No explanation returned.");
-                } catch {
-                  setExplanation("Unable to generate explanation.");
-                } finally {
-                  setExplaining(false);
-                }
-              }}
-              disabled={explaining}
+            <CollapsiblePanel
+              eyebrow="Heuristic reconstruction"
+              title="Threat casefile"
+              badge={casefile.archetype}
+              tone="cyan"
+              defaultOpen
             >
-              {explaining ? "Generating Brief..." : "Generate Brief"}
-            </button>
-            {explanation && (
-              <div className="mt-4 rounded-[1.5rem] border border-slate-800 bg-slate-950/75 p-4 text-sm leading-7 text-slate-200 whitespace-pre-line">
-                {explanation}
+              <div className="analysis-detail-grid">
+                <div>
+                  <span>Victim persona</span>
+                  <strong>{casefile.victim_persona}</strong>
+                </div>
+                <div>
+                  <span>Operator tactic</span>
+                  <strong>{casefile.operator_tactic}</strong>
+                </div>
+                <div>
+                  <span>Attack stage</span>
+                  <strong>{casefile.attack_stage}</strong>
+                </div>
+                <div>
+                  <span>Mutation risk</span>
+                  <strong>{casefile.mutation_risk}/100</strong>
+                </div>
               </div>
-            )}
+
+              <blockquote className="analysis-narrative">{casefile.narrative}</blockquote>
+
+              <div className="analysis-two-col">
+                <div>
+                  <h3 className="analysis-subhead">Predicted next move</h3>
+                  <p className="analysis-copy-sm">{casefile.next_move_prediction}</p>
+                  <h3 className="analysis-subhead analysis-subhead-spaced">Possible outcome</h3>
+                  <p className="analysis-copy-sm">{casefile.possible_outcome}</p>
+                </div>
+                <div>
+                  <h3 className="analysis-subhead">Campaign signature</h3>
+                  {casefile.campaign_signature.length ? (
+                    <div className="analysis-tag-cloud">
+                      {casefile.campaign_signature.map((tag) => (
+                        <span key={tag} className="analysis-tag analysis-tag-violet">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="analysis-copy-sm">No signature tokens were captured.</p>
+                  )}
+                </div>
+              </div>
+            </CollapsiblePanel>
+
+            <CollapsiblePanel
+              eyebrow="Interpreted pressure signals"
+              title="Psychological manipulation map"
+              badge={manipulation.summary ? "Scored" : undefined}
+              tone="amber"
+            >
+              <p className="analysis-copy-sm">{manipulation.summary}</p>
+              <div className="analysis-manipulation-grid">
+                {manipulationKeys.map(({ key, label }) => {
+                  const value = manipulation[key];
+                  return (
+                    <div key={key} className="analysis-manipulation-row">
+                      <div className="analysis-category-label">
+                        <span>{label}</span>
+                        <strong>{value}/100</strong>
+                      </div>
+                      <div
+                        className="analysis-meter"
+                        role="meter"
+                        aria-label={`${label} score: ${value} out of 100`}
+                        aria-valuenow={value}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <span style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {manipulation.pressure_points.length ? (
+                <AnimatedList className="analysis-pressure-list">
+                  {manipulation.pressure_points.map((point) => (
+                    <div key={`${point.label}-${point.trigger}`} className="analysis-pressure-item">
+                      <span>{point.label}</span>
+                      <strong>{point.trigger}</strong>
+                      <p>{point.meaning}</p>
+                    </div>
+                  ))}
+                </AnimatedList>
+              ) : (
+                <p className="analysis-copy-sm">No pressure points were returned.</p>
+              )}
+            </CollapsiblePanel>
+
+            <CollapsiblePanel
+              eyebrow="Link intelligence"
+              title="Domain and URL findings"
+              badge={`${result.url_findings.length} artifact${result.url_findings.length === 1 ? "" : "s"}`}
+              tone="amber"
+              defaultOpen={result.url_findings.length > 0}
+            >
+              {result.url_findings.length ? (
+                <AnimatedList className="analysis-url-list">
+                  {result.url_findings.map((finding, index) => (
+                    <div key={`${finding.url}-${index}`} className="analysis-url-card">
+                      <div className="analysis-url-head">
+                        <code>{finding.url}</code>
+                        <span>{finding.reputation}</span>
+                      </div>
+                      <div className="analysis-detail-grid analysis-detail-grid-compact">
+                        <div>
+                          <span>Domain age</span>
+                          <strong>{formatDomainAge(finding.domain_age_days)}</strong>
+                        </div>
+                        <div>
+                          <span>Phishing similarity</span>
+                          <strong>{finding.phishing_similarity}</strong>
+                        </div>
+                      </div>
+                      {finding.notes.length ? (
+                        <ul className="analysis-notes">
+                          {finding.notes.map((note) => (
+                            <li key={note}>{note}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ))}
+                </AnimatedList>
+              ) : (
+                <p className="analysis-copy-sm">No URL artifacts were detected in this submission.</p>
+              )}
+            </CollapsiblePanel>
           </div>
-        </div>
-      </section>
+
+          <aside className="analysis-result-rail">
+            <SpotlightCard accent="emerald" className="analysis-rail-card">
+              <div className="analysis-rail-head">
+                <div>
+                  <p className="analysis-panel-eyebrow">Enrichment status</p>
+                  <h2 className="analysis-panel-title">Threat feed checks</h2>
+                </div>
+                <StatusPill label={result.scan_status} tone={scanTone} />
+              </div>
+              <div className="analysis-feed-list">
+                {intelEntries.map(([source, status]) => {
+                  const meta = statusMeta(status);
+                  return (
+                    <div key={source} className="analysis-feed-row">
+                      <span>{sourceLabels[source] ?? source.replace(/_/g, " ")}</span>
+                      <StatusPill label={meta.label} tone={meta.tone} />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="analysis-engine">
+                <div>
+                  <span>Detection mode</span>
+                  <strong>{modeLabel}</strong>
+                </div>
+                <div>
+                  <span>AI provider</span>
+                  <strong>{result.ai_provider}</strong>
+                </div>
+                <div>
+                  <span>AI model</span>
+                  <strong>{result.ai_model}</strong>
+                </div>
+              </div>
+            </SpotlightCard>
+
+            <CollapsiblePanel
+              eyebrow="Heuristic forecast"
+              title="Impact and intervention"
+              tone="rose"
+              defaultOpen
+            >
+              <div className="analysis-impact-highlight">
+                <span>Primary target</span>
+                <strong>{impact.primary_target}</strong>
+              </div>
+              <div className="analysis-impact-grid">
+                <div>
+                  <span>Likely damage</span>
+                  <p>{impact.likely_damage}</p>
+                </div>
+                <div>
+                  <span>Loss window</span>
+                  <p>{impact.loss_window}</p>
+                </div>
+              </div>
+              <div className="analysis-callout analysis-callout-amber">
+                <span>Intervention</span>
+                <p>{impact.intervention_message}</p>
+              </div>
+              <div className="analysis-callout analysis-callout-cyan">
+                <span>Safer alternative</span>
+                <p>{impact.safe_alternative}</p>
+              </div>
+            </CollapsiblePanel>
+
+            <CollapsiblePanel eyebrow="Projected attack path" title="Escalation timeline" tone="rose">
+              {impact.escalation_path.length ? (
+                <div className="analysis-attack-path">
+                  {impact.escalation_path.map((step, index) => (
+                    <div key={`${step}-${index}`} className="analysis-attack-step">
+                      <span className="analysis-attack-index">{String(index + 1).padStart(2, "0")}</span>
+                      <p>{step}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="analysis-copy-sm">No escalation path was returned.</p>
+              )}
+            </CollapsiblePanel>
+
+            <CollapsiblePanel eyebrow="Response playbook" title="Immediate safer actions" tone="emerald" defaultOpen>
+              {casefile.immediate_actions.length ? (
+                <AnimatedList className="analysis-action-list">
+                  {casefile.immediate_actions.map((action) => (
+                    <div key={action} className="analysis-action-item">
+                      <span aria-hidden="true">&rarr;</span>
+                      <p>{action}</p>
+                    </div>
+                  ))}
+                </AnimatedList>
+              ) : (
+                <p className="analysis-copy-sm">No immediate actions were returned.</p>
+              )}
+            </CollapsiblePanel>
+
+            <SpotlightCard accent="cyan" className="analysis-rail-card">
+              <p className="analysis-panel-eyebrow">Reporting brief</p>
+              <h2 className="analysis-panel-title">Shareable explanation</h2>
+              <p className="analysis-copy-sm mt-2">
+                Generate a structured explanation for security reporting, user education, or
+                incident escalation.
+              </p>
+              <button
+                type="button"
+                className="cta-primary btn-tactile analysis-full-button"
+                aria-label="Generate brief"
+                onClick={async () => {
+                  setExplaining(true);
+                  setExplanation("");
+                  try {
+                    const res = await fetch(`${getApiBaseUrl()}/explain`, {
+                      method: "POST",
+                      headers: getAuthHeaders(),
+                      body: JSON.stringify({
+                        text: result.input,
+                        reasons: result.reasons,
+                        risk_level: result.risk_level,
+                        scam_probability: result.scam_probability,
+                      }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      throw new Error(data.detail || "Unable to generate explanation.");
+                    }
+                    setExplanation(data.explanation || "No explanation returned.");
+                  } catch (err) {
+                    setExplanation((err as Error).message || "Unable to generate explanation.");
+                  } finally {
+                    setExplaining(false);
+                  }
+                }}
+                disabled={explaining}
+              >
+                {explaining ? (
+                  <>
+                    <span className="analysis-button-spinner" aria-hidden="true" />
+                    Generating brief
+                  </>
+                ) : (
+                  <>
+                    Generate brief <span aria-hidden="true">&rarr;</span>
+                  </>
+                )}
+              </button>
+              <div className="analysis-brief" aria-live="polite">
+                {explanation ? <p>{explanation}</p> : null}
+              </div>
+            </SpotlightCard>
+          </aside>
+        </section>
+      </div>
+
+      <SiteFooter />
     </div>
   );
 }

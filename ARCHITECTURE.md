@@ -129,6 +129,8 @@ SQLite database at `server/data/scan_history.db`.
 | GET | `/metrics` | Dashboard metrics (blocked this week, risk saved, top reports) |
 | GET | `/export` | Export all scans as JSON or CSV |
 | GET | `/export/{scan_id}` | Export a single scan as JSON or CSV |
+| GET | `/campaigns` | List similarity-grouped campaign clusters |
+| GET | `/campaigns/{campaign_id}` | Get one campaign cluster by ID |
 | GET | `/health` | Health check |
 
 ## Extension Architecture
@@ -144,7 +146,7 @@ extension/
 
 **Permissions:** `storage`, `activeTab`, `tabs`, `alarms`
 
-**Content script** runs on all URLs at `document_idle` and collects:
+**Content script** is declared in `manifest.json` (`content_scripts`, http/https, `document_idle`), auto-scans each page once on load (plus on-demand via popup/context menu), and collects:
 - Password/email/OTP field counts
 - Hidden input field counts
 - Popup/overlay detection
@@ -169,4 +171,6 @@ Two separate Vercel projects from the same repository:
 1. **Frontend project** - Root directory: `client/`, serves the Next.js app.
 2. **Backend project** - Root directory: `server/`, serves the FastAPI app via `app.py` as the serverless entrypoint.
 
-**Important:** SQLite storage is ephemeral on Vercel. For durable history, migrate to a hosted database.
+**Important:** SQLite storage is ephemeral on Vercel. For durable history, use a hosted Postgres — `docs/supabase_schema.sql` contains ready-to-apply Supabase schema (scans/reports/campaigns); wiring `DATABASE_URL` into `server/db.py` is the remaining migration step.
+
+Detection-quality evaluation (synthetic smoke dataset): `python scripts/prepare_evaluation_dataset.py && python scripts/evaluate_detector.py` → `docs/EVALUATION_RESULTS.md`.

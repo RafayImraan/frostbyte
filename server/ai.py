@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 
 import httpx
 
@@ -61,7 +62,7 @@ async def openai_explain(payload: ExplainRequest) -> str:
                     output_text = content.get("text")
                     break
         return output_text or fallback_explanation(payload)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return fallback_explanation(payload)
 
 
@@ -73,20 +74,22 @@ async def score_text_model_api(text: str) -> dict[str, float] | None:
     headers = {"Authorization": f"Bearer {MODEL_API_KEY}"}
     payload = {"inputs": text}
     try:
-        async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
+        # Latency-bounded: 1 retry max and timeout capped at 5s — the heuristic
+        # fallback is instant, so a slow model must never stall a scan.
+        async with httpx.AsyncClient(timeout=min(MODEL_TIMEOUT, 5.0)) as client:
             response = await retry_async(
                 client.post,
                 MODEL_API_URL,
                 headers=headers,
                 json=payload,
-                max_retries=2,
+                max_retries=1,
                 initial_backoff=0.5,
             )
             if response is None:
                 return None
             response.raise_for_status()
             data = response.json()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
     if not _model_debug_logged:
@@ -111,7 +114,12 @@ async def score_text_model_api(text: str) -> dict[str, float] | None:
 
     for item in predictions:
         label = str(item.get("label", "")).lower().strip()
-        score = float(item.get("score", 0))
+        try:
+            score = float(item.get("score", 0))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(score) or score < 0:
+            continue  # NaN/inf/negative scores must not poison downstream math
 
         if label in {"legit", "benign", "safe", "ham", "not_phishing", "non-phishing", "legitimate"}:
             buckets["safe"] += score

@@ -26,7 +26,7 @@ class ScanUrlRequest(BaseModel):
     def url_valid(cls, v: str) -> str:
         if len(v) > 2000:
             raise ValueError("URL must not exceed 2000 characters")
-        if not v.startswith(("http://", "https://")):
+        if not v.lower().startswith(("http://", "https://")):
             raise ValueError("URL must start with http:// or https://")
         return v
 
@@ -42,6 +42,8 @@ class ScanPageRequest(BaseModel):
     def url_valid(cls, v: str) -> str:
         if len(v) > 2000:
             raise ValueError("URL must not exceed 2000 characters")
+        if v and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("URL must start with http:// or https://")
         return v
 
     @field_validator("content")
@@ -60,7 +62,7 @@ class ReportRequest(BaseModel):
 
 class ExplainRequest(BaseModel):
     text: str
-    reasons: list[str]
+    reasons: list[str] | None = None
     risk_level: str
     scam_probability: int
 
@@ -131,6 +133,7 @@ class AnalyzeResponse(BaseModel):
     scan_status: str
     ai_provider: str
     ai_model: str
+    analysis_mode: str
     highlights: list[str]
     confidence: dict[str, float]
     behavior_signals: dict[str, object]

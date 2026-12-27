@@ -25,11 +25,22 @@ Chrome extension that scans the active page, highlights suspicious signals, guar
 
 ## Core Capabilities
 
-- Real-time message and URL analysis
+- Real-time message and URL analysis across 19 scam families (phishing/credential
+  harvesting, OTP/KYC harvesting, delivery/customs fees, advance-fee loan, sextortion,
+  billing/utility, fake refunds, romance, job/task fraud, invoice/BEC, government/legal
+  threats, and local-language scams in Roman Urdu and Urdu script)
+- Evasion-resistant matching: leet/homoglyph/spaced-letter folding, plus defanged
+  (`hxxp://`, `[.]`) and bare-domain URL extraction with structural checks
+  (typosquats, punycode, IP-literal hosts, `@` userinfo, shorteners, known-bad domains)
+- Real domain registration age via keyless RDAP during background enrichment
+  (shown as Unknown until looked up — never fabricated)
 - Threat casefile generation with attacker archetype and predicted next move
 - Psychological manipulation mapping across fear, urgency, authority, greed, trust hijack, and confusion
 - Impact forecasting with likely damage path and safer alternative
-- Threat-feed enrichment through URLhaus and VirusTotal
+- Threat-feed enrichment through URLhaus, VirusTotal, OpenPhish and PhishTank (keyless feeds work without keys; keyed feeds report `no_key` honestly)
+- Honest-by-design scoring: every response records `analysis_mode`
+  (`ml-with-heuristic` vs `heuristic-fallback`), and the risk score is an
+  uncalibrated estimate, not a probability
 - Campaign clustering and scan history
 - Browser-side intervention for risky pages and credential capture surfaces
 
@@ -42,6 +53,7 @@ cd server
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+
 copy .env.example .env
 python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
@@ -78,6 +90,7 @@ Create `client/.env.local` from `client/.env.example`.
 
 Important variables:
 - `VIRUSTOTAL_API_KEY`
+- `URLHAUS_API_KEY`
 - `MODEL_API_URL`
 - `MODEL_API_KEY`
 - `MODEL_NAME`
@@ -111,7 +124,7 @@ https://your-frontend.vercel.app
 
 5. Deploy. [app.py](server/app.py) is included as the FastAPI entrypoint for Vercel.
 
-Important: the backend currently stores history in local SQLite. On Vercel that storage is not durable across deployments, so deployed scan history should be treated as temporary until you move it to a hosted database.
+Important: the backend currently stores history in local SQLite. On Vercel that storage is not durable across deployments, so deployed scan history should be treated as temporary until you move it to a hosted database. A ready-to-run Postgres schema for Supabase is included at `docs/supabase_schema.sql`; the backend still uses SQLite until that migration is wired up.
 
 ## Validation
 
@@ -135,11 +148,27 @@ python -m py_compile server\main.py server\app.py
 
 ```powershell
 cd server
-pip install pytest
+pip install pytest ruff
 pytest -v
+ruff check .
 ```
 
-Tests are in `server/tests/test_api.py` and cover the analyze, scan, history, metrics, report, and explain endpoints.
+Tests live in `server/tests/` (231 tests: API, auth, campaigns, scoring,
+detection regressions, SSRF hardening, RDAP domain age, and max-coverage
+scam families). Extension logic tests run with:
+
+```powershell
+node extension/__tests__/test.js
+```
+
+Evaluation (synthetic smoke dataset — see `docs/EVALUATION_RESULTS.md` for the
+honesty caveats) and performance:
+
+```powershell
+python scripts/prepare_evaluation_dataset.py
+python scripts/evaluate_detector.py
+python scripts/benchmark_pipeline.py
+```
 
 ### Frontend
 
@@ -183,7 +212,7 @@ This removes the `.next` cache and restarts the dev server.
 
 - Ensure the extension is loaded in developer mode via `chrome://extensions`.
 - Check the service worker console for errors.
-- The extension targets the API at `https://frostbyte-two.vercel.app` by default. For local development, update the host permission in `extension/manifest.json` to `http://localhost:8000/*`.
+- By default the extension talks to `https://frostbyte-two.vercel.app`. To use a local backend instead, open the extension popup, set the API base to `http://localhost:8000`, and add `"http://localhost:8000/*"` to `host_permissions` in `extension/manifest.json`, then reload the extension. If your backend has `API_KEY` enforcement enabled, paste the key into the popup settings as well.
 
 ### Database errors
 

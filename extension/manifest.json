@@ -12,9 +12,32 @@
     "default_popup": "popup.html",
     "default_title": "AI CyberShield"
   },
-  "permissions": ["storage", "activeTab", "tabs", "alarms", "contextMenus"],
-  "host_permissions": ["https://frostbyte-two.vercel.app/*"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "tabs",
+    "alarms",
+    "contextMenus",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://frostbyte-two.vercel.app/*",
+    "http://*/*",
+    "https://*/*"
+  ],
   "background": {
     "service_worker": "background.js"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

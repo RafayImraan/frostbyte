@@ -19,14 +19,15 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
 import {
-  getApiBaseUrl,
   analyzeMessage,
   fetchHistory,
   fetchScan,
   saveLatest,
   getLatest,
   getHistory,
+  scanImage,
   type AnalysisResult,
 } from "../lib/api";
 
@@ -42,6 +43,7 @@ const minimalResult: AnalysisResult = {
   url_findings: [],
   threat_intel_status: { urlhaus: "ok", virustotal: "ok" },
   scan_status: "complete",
+  analysis_mode: "heuristic-fallback",
   ai_provider: "test",
   ai_model: "test",
   highlights: [],
@@ -80,38 +82,6 @@ const minimalResult: AnalysisResult = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-describe("getApiBaseUrl", () => {
-  const originalEnv = process.env;
-
-  beforeEach(() => {
-    process.env = { ...originalEnv };
-    delete process.env.NEXT_PUBLIC_API_BASE_URL;
-  });
-
-  afterEach(() => {
-    process.env = originalEnv;
-  });
-
-  it("returns the default localhost URL when env var is not set", () => {
-    expect(getApiBaseUrl()).toBe("http://localhost:8000");
-  });
-
-  it("returns the configured URL from env var", () => {
-    process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.com";
-    expect(getApiBaseUrl()).toBe("https://api.example.com");
-  });
-
-  it("strips trailing slashes from the configured URL", () => {
-    process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.com///";
-    expect(getApiBaseUrl()).toBe("https://api.example.com");
-  });
-
-  it("falls back to default when env var is whitespace only", () => {
-    process.env.NEXT_PUBLIC_API_BASE_URL = "   ";
-    expect(getApiBaseUrl()).toBe("http://localhost:8000");
-  });
-});
-
 describe("analyzeMessage", () => {
   let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -124,7 +94,7 @@ describe("analyzeMessage", () => {
     vi.restoreAllMocks();
   });
 
-  it("sends a POST request with the correct body", async () => {
+  it("sends a POST request to the Next.js API proxy", async () => {
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ ...minimalResult }),
@@ -134,10 +104,10 @@ describe("analyzeMessage", () => {
 
     expect(fetchSpy).toHaveBeenCalledOnce();
     const [url, opts] = fetchSpy.mock.calls[0];
-    expect(url).toBe("http://localhost:8000/analyze");
+    expect(url).toBe("/api/analyze");
     expect(opts.method).toBe("POST");
     expect(opts.headers["Content-Type"]).toBe("application/json");
-    expect(JSON.parse(opts.body)).toEqual({ text: "hello", consent: true });
+    expect(JSON.parse(opts.body as string)).toEqual({ text: "hello", consent: true });
   });
 
   it("returns a normalized result on success", async () => {
@@ -166,6 +136,37 @@ describe("analyzeMessage", () => {
   });
 });
 
+describe("scanImage", () => {
+  let fetchSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("posts image FormData to /api/scan-image", async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ...minimalResult }),
+    });
+
+    const file = new File(["fake"], "screenshot.png", { type: "image/png" });
+    await scanImage(file, true);
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    const [url, opts] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/scan-image");
+    expect(opts.method).toBe("POST");
+    const body = opts.body as FormData;
+    expect(body.get("file")).toBe(file);
+    expect(body.get("consent")).toBe("true");
+  });
+});
+
 describe("fetchHistory", () => {
   let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -178,7 +179,7 @@ describe("fetchHistory", () => {
     vi.restoreAllMocks();
   });
 
-  it("fetches from the /history endpoint", async () => {
+  it("fetches from the /api/history endpoint", async () => {
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => [{ ...minimalResult, id: "h-1" }],
@@ -187,7 +188,7 @@ describe("fetchHistory", () => {
     const history = await fetchHistory();
 
     expect(fetchSpy).toHaveBeenCalledOnce();
-    expect(fetchSpy.mock.calls[0][0]).toBe("http://localhost:8000/history");
+    expect(fetchSpy.mock.calls[0][0]).toBe("/api/history");
     expect(history).toHaveLength(1);
     expect(history[0].id).toBe("h-1");
   });
@@ -227,7 +228,7 @@ describe("fetchScan", () => {
     vi.restoreAllMocks();
   });
 
-  it("fetches from /scan/{id}", async () => {
+  it("fetches from /api/scan/{id}", async () => {
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ ...minimalResult, id: "scan-abc" }),
@@ -236,7 +237,7 @@ describe("fetchScan", () => {
     const result = await fetchScan("scan-abc");
 
     expect(fetchSpy).toHaveBeenCalledOnce();
-    expect(fetchSpy.mock.calls[0][0]).toBe("http://localhost:8000/scan/scan-abc");
+    expect(fetchSpy.mock.calls[0][0]).toBe("/api/scan/scan-abc");
     expect(result.id).toBe("scan-abc");
   });
 
@@ -357,5 +358,66 @@ describe("getHistory", () => {
     expect(history[0].scan_status).toBe("complete");
     expect(history[0].highlights).toEqual([]);
     expect(history[0].confidence).toEqual({ low: 0, mid: 0, high: 0, confidence: 0 });
+  });
+});
+
+describe("corrupt persisted state (bug audit)", () => {
+  beforeEach(() => {
+    clearAll();
+  });
+
+  it("getHistory returns [] for corrupt JSON", () => {
+    localStorage.setItem("cybershield-history", "{not json");
+    expect(getHistory()).toEqual([]);
+  });
+
+  it("getHistory returns [] for non-array JSON", () => {
+    localStorage.setItem("cybershield-history", JSON.stringify({ id: "x" }));
+    expect(getHistory()).toEqual([]);
+  });
+
+  it("getLatest returns null for corrupt JSON (fresh module)", async () => {
+    vi.resetModules();
+    const fresh = await import("../lib/api");
+    localStorage.setItem("cybershield-latest", "{not json");
+    expect(fresh.getLatest()).toBeNull();
+  });
+
+  it("deep-fills nested arrays and defaults on partial results", async () => {
+    vi.resetModules();
+    const fresh = await import("../lib/api");
+    const fetchSpy = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        id: "p1",
+        input: "x",
+        threat_casefile: { archetype: "X" },
+        categories: null,
+        url_findings: [{ url: "https://x.example" }],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const result = await fresh.fetchScan("p1");
+    expect(result.threat_casefile.archetype).toBe("X");
+    expect(result.threat_casefile.immediate_actions).toEqual([]);
+    expect(result.threat_casefile.campaign_signature).toEqual([]);
+    expect(result.categories.safe).toBeDefined();
+    expect(result.url_findings[0].notes).toEqual([]);
+    expect(result.risk_level).toBe("Low");
+  });
+
+  it("saveLatest does not throw when storage writes fail", async () => {
+    vi.resetModules();
+    const fresh = await import("../lib/api");
+    const originalSetItem = mockStorage.setItem;
+    mockStorage.setItem = () => {
+      throw new Error("quota exceeded");
+    };
+    try {
+      expect(() => fresh.saveLatest(minimalResult, true)).not.toThrow();
+      expect(fresh.getLatest()).not.toBeNull();
+    } finally {
+      mockStorage.setItem = originalSetItem;
+    }
   });
 });

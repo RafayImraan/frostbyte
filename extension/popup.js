@@ -26,7 +26,7 @@ function updatePopup(result) {
   riskEl.style.color =
     displayRisk === "High" ? "#f87171" : displayRisk === "Medium" ? "#f59e0b" : "#22c55e";
 
-  document.getElementById("probability").textContent = `${result.scam_probability}%`;
+  document.getElementById("probability").textContent = `${result.scam_probability ?? 0}%`;
   document.getElementById("feeds").textContent = formatFeeds(result.threat_intel_status);
   document.getElementById("confidence").textContent = `${Math.round((result.confidence?.confidence ?? 0) * 100)}%`;
   document.getElementById("casefile").textContent = result.threat_casefile?.archetype || "Unknown casefile";
@@ -34,22 +34,23 @@ function updatePopup(result) {
   document.getElementById("intervention").textContent = result.impact_forecast?.intervention_message || "--";
 
   const meter = document.getElementById("meter-fill");
-  const pct = Math.min(100, Math.max(0, result.scam_probability));
+  const pct = Math.min(100, Math.max(0, result.scam_probability || 0));
   meter.style.width = `${pct}%`;
 
-  const reasons = document.getElementById("reasons");
-  reasons.replaceChildren();
-  result.reasons.slice(0, 4).forEach((reason) => {
+  const reasonsEl = document.getElementById("reasons");
+  reasonsEl.replaceChildren();
+  const reasonsList = Array.isArray(result.reasons) ? result.reasons : [];
+  reasonsList.slice(0, 4).forEach((reason) => {
     const li = document.createElement("li");
     li.textContent = `- ${reason}`;
-    reasons.appendChild(li);
+    reasonsEl.appendChild(li);
   });
 
   const summary = {
     url: result.url || "",
     risk_level: displayRisk,
     scam_probability: result.scam_probability,
-    reasons: result.reasons,
+    reasons: reasonsList,
     casefile: result.threat_casefile?.archetype,
     next_move: result.threat_casefile?.next_move_prediction,
     safe_alternative: result.impact_forecast?.safe_alternative,
@@ -96,25 +97,51 @@ document.getElementById("copy-report").addEventListener("click", async () => {
 document.getElementById("report-admin").addEventListener("click", async () => {
   if (!window.__latestReport) return;
   await navigator.clipboard.writeText(window.__latestReport);
-  if (window.__latestUrl) {
-    chrome.storage.sync.get(["apiBase"], async (data) => {
-      const base = data.apiBase || "https://frostbyte-two.vercel.app";
-      fetch(`${base}/report`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: window.__latestUrl, source: "extension" }),
-      }).catch(() => {});
-    });
+  const statusEl = document.getElementById("status");
+  if (!window.__latestUrl) {
+    statusEl.textContent = "Report copied (no URL to submit)";
+    return;
   }
-  document.getElementById("status").textContent = "Report sent to admin";
+  const data = await new Promise((resolve) =>
+    chrome.storage.sync.get(["apiBase", "apiKey"], (items) => resolve(items || {}))
+  );
+  const base = data.apiBase || "https://frostbyte-two.vercel.app";
+  try {
+    const response = await fetch(`${base}/report`, {
+      method: "POST",
+      headers: data.apiKey ? { "Content-Type": "application/json", "Authorization": `Bearer ${data.apiKey}` } : { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: window.__latestUrl, source: "extension" }),
+    });
+    // Only claim success when the server actually accepted the report.
+    statusEl.textContent = response.ok ? "Report sent to admin" : "Report copied; submit failed";
+  } catch (error) {
+    statusEl.textContent = "Report copied; submit failed";
+  }
 });
 
-document.getElementById("report-admin").addEventListener("click", async () => {
-  const autoBlock = Boolean(data.autoBlock);
-  document.getElementById("auto-block").checked = autoBlock;
-  const isDark = data.theme !== "light";
-  document.getElementById("theme-toggle").checked = isDark;
+// Settings init (auto-block / theme / API key) — runs once on popup load.
+chrome.storage.sync.get(["autoBlock", "theme", "apiKey", "apiBase"], (data) => {
+  const autoBlockEl = document.getElementById("auto-block");
+  const themeEl = document.getElementById("theme-toggle");
+  const apiKeyEl = document.getElementById("api-key-input");
+  const apiBaseEl = document.getElementById("api-base-input");
+  if (autoBlockEl) autoBlockEl.checked = Boolean(data && data.autoBlock);
+  const isDark = !data || data.theme !== "light";
+  if (themeEl) themeEl.checked = isDark;
   document.body.classList.toggle("light", !isDark);
+  if (apiKeyEl && data && data.apiKey) apiKeyEl.value = data.apiKey;
+  if (apiBaseEl && data && data.apiBase) apiBaseEl.value = data.apiBase;
+  if (themeEl) themeEl.addEventListener("change", () => {
+    const dark = themeEl.checked;
+    chrome.storage.sync.set({ theme: dark ? "dark" : "light" });
+    document.body.classList.toggle("light", !dark);
+  });
+  if (apiKeyEl) apiKeyEl.addEventListener("change", () => {
+    chrome.storage.sync.set({ apiKey: apiKeyEl.value.trim() });
+  });
+  if (apiBaseEl) apiBaseEl.addEventListener("change", () => {
+    chrome.storage.sync.set({ apiBase: apiBaseEl.value.trim().replace(/\/+$/, "") });
+  });
 });
 
 document.getElementById("auto-block").addEventListener("change", (event) => {
@@ -122,11 +149,6 @@ document.getElementById("auto-block").addEventListener("change", (event) => {
 });
 
 
-document.getElementById("theme-toggle").addEventListener("change", (event) => {
-  const isDark = event.target.checked;
-  chrome.storage.sync.set({ theme: isDark ? "dark" : "light" });
-  document.body.classList.toggle("light", !isDark);
-});
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === "SCAN_UPDATED") {
@@ -134,7 +156,7 @@ chrome.runtime.onMessage.addListener((message) => {
       updatePopup(message.result);
     }
   }
-  if (message.type === "SCAN_ERROR") {
+  if (message.type === "SCAN_ERROR" && (!message.tabId || !currentTabId || message.tabId === currentTabId)) {
     document.getElementById("status").textContent = `Scan error: ${message.error}`;
   }
 });

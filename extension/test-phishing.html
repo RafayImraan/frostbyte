@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Account Verification (TEST PAGE)</title></head>
+<body>
+  <!-- Local demo page for the CyberShield extension: load via file/http server,
+       open with the extension installed, and the content script should
+       auto-scan and show a banner/intervention panel. NOT a real site. -->
+  <h1>Verify your account immediately!</h1>
+  <p>Urgent security alert: your bank account will be suspended. Verify immediately
+     at http://paypal-secure-login.xyz — act now, limited time only!</p>
+  <form action="#" method="post" onsubmit="return false">
+    <label>Email <input type="email" name="email" autocomplete="off"></label><br>
+    <label>Password <input type="password" name="password" autocomplete="off"></label><br>
+    <label>One-time code <input name="otp" autocomplete="one-time-code"></label><br>
+    <input type="hidden" name="stage" value="harvest">
+    <input type="hidden" name="campaign" value="demo">
+    <input type="hidden" name="token" value="x">
+    <button type="submit">Verify now</button>
+  </form>
+</body>
+</html>

@@ -11,9 +11,9 @@ const STATUS_STYLES: Record<string, string> = {
   ok: "bg-emerald-500/20 text-emerald-200",
   cached: "bg-blue-500/20 text-blue-200",
   rate_limited: "bg-orange-500/20 text-orange-200",
-  error: "bg-slate-500/20 text-slate-200",
-  no_key: "bg-slate-600/40 text-slate-300",
-  not_applicable: "bg-slate-600/40 text-slate-300",
+  error: "bg-parchment/20 text-ink",
+  no_key: "bg-parchment/40 text-inksoft",
+  not_applicable: "bg-parchment/40 text-inksoft",
   complete: "bg-emerald-500/20 text-emerald-200",
 };
 
@@ -24,7 +24,7 @@ const labelMap: Record<string, string> = {
 
 function badge(status: string) {
   const style = STATUS_STYLES[status] ?? STATUS_STYLES.error;
-  return <span className={`px-3 py-1 rounded-full text-xs ${style}`} aria-label={`Status: ${status.replace("_", " ")}`}>{status.replace("_", " ")}</span>;
+  return <span className={`px-3 py-1 rounded-full text-xs ${style}`} aria-label={`Status: ${status.replace(/_/g, " ")}`}>{status.replace(/_/g, " ")}</span>;
 }
 
 export function ThreatFeedStatus({ statusMap, scanStatus, aiProvider, aiModel }: StatusProps) {
@@ -34,13 +34,13 @@ export function ThreatFeedStatus({ statusMap, scanStatus, aiProvider, aiModel }:
   const hasRateLimit = relevantValues.some((value) => value === "rate_limited");
   const hasError = relevantValues.some((value) => value === "error");
   return (
-    <div className="bg-carbon/80 border border-slate-700 rounded-3xl p-6" role="status">
+    <div className="bg-carbon/80 border border-line rounded-3xl p-6" role="status">
       <h2 className="font-display text-lg">Threat Feeds</h2>
-      <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+      <div className="mt-4 flex items-center justify-between text-xs text-inksoft">
         <span>Scan Status</span>
         {badge(scanStatus)}
       </div>
-      <div className="mt-4 space-y-3 text-sm text-slate-300">
+      <div className="mt-4 space-y-3 text-sm text-inksoft">
         {Object.keys(labelMap).map((key) => (
           <div key={key} className="flex items-center justify-between">
             <span>{labelMap[key]}</span>
@@ -48,10 +48,10 @@ export function ThreatFeedStatus({ statusMap, scanStatus, aiProvider, aiModel }:
           </div>
         ))}
       </div>
-      {noUrls && <p className="mt-3 text-xs text-slate-400">No URLs detected in this scan.</p>}
+      {noUrls && <p className="mt-3 text-xs text-inksoft">No URLs detected in this scan.</p>}
       {hasRateLimit && <p className="mt-3 text-xs text-amber-300">Some feeds are rate-limited. Retrying soon.</p>}
       {hasError && <p className="mt-2 text-xs text-rose-300">Some feeds returned errors. Check backend logs.</p>}
-      <div className="mt-5 border-t border-slate-700 pt-4 text-xs text-slate-400">
+      <div className="mt-5 border-t border-line pt-4 text-xs text-inksoft">
         AI Model: {aiProvider} / {aiModel}
       </div>
     </div>
