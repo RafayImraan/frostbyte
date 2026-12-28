@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { SiteHeader } from "../components/SiteHeader";
-import { SiteFooter } from "../components/SiteFooter";
+import { SiteHeader } from "../../components/SiteHeader";
+import { SiteFooter } from "../../components/SiteFooter";
 
 export default function PrivacyPage() {
   return (
@@ -9,8 +9,8 @@ export default function PrivacyPage() {
       <div className="mx-auto max-w-2xl px-5 py-16 sm:px-8 lg:py-24">
         <h1 className="text-3xl font-extrabold tracking-tight text-paper mb-8">Privacy Policy</h1>
         <p className="text-inkmuted leading-7 mb-6">
-          Effective date: December 2026. CyberShield ("we", "us", "our") operates the
-          CyberShield website and browser extension (the "Service"). This page informs you
+          Effective date: December 2026. CyberShield (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) operates the
+          CyberShield website and browser extension (the &quot;Service&quot;). This page informs you
           about our policies regarding the collection, use, and disclosure of personal data.
         </p>
 

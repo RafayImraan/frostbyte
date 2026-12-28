@@ -185,6 +185,7 @@ export function getApiKey(): string { return ""; }
 export function setApiKey(_key: string) {}
 export function clearApiKey() {}
 export function getAuthHeaders(): Record<string, string> { return {}; }
+export function getApiBaseUrl(): string { return "/api"; }
 
 function storageGet(key: string): string | null {
   try {

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { SiteHeader } from "../components/SiteHeader";
-import { SiteFooter } from "../components/SiteFooter";
+import { SiteHeader } from "../../components/SiteHeader";
+import { SiteFooter } from "../../components/SiteFooter";
 
 export default function TermsPage() {
   return (
@@ -17,7 +17,7 @@ export default function TermsPage() {
         <p className="text-inkmuted leading-7 mb-4">
           CyberShield is an automated scam-detection tool. It does not guarantee detection of
           all scams, and it may flag legitimate messages as suspicious (false positives). The
-          Service is provided "as is" without warranties of any kind. Always verify through
+          Service is provided &quot;as is&quot; without warranties of any kind. Always verify through
           official channels before sending money or sharing credentials.
         </p>
 
