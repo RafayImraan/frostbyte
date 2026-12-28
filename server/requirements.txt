@@ -9,3 +9,4 @@ python-multipart==0.0.37
 Pillow==13.0.0
 pytesseract==0.3.13
 pyzbar==0.1.9
+google-generativeai==0.8.0

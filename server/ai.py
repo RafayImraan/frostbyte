@@ -8,6 +8,8 @@ import math
 import httpx
 
 from config import (
+    GEMINI_API_KEY,
+    GEMINI_MODEL,
     MODEL_API_KEY,
     MODEL_API_URL,
     MODEL_TIMEOUT,
@@ -30,17 +32,55 @@ def fallback_explanation(payload: ExplainRequest) -> str:
     )
 
 
-async def openai_explain(payload: ExplainRequest) -> str:
-    """Generate an explanation using OpenAI API with retry logic."""
-    if not OPENAI_API_KEY:
-        return fallback_explanation(payload)
-    prompt = (
+def _build_explain_prompt(payload: ExplainRequest) -> str:
+    return (
         "Explain to a non-technical user why the following content was flagged as a scam risk. "
         "Use short bullet points and plain language. "
         f"Risk level: {payload.risk_level}. Scam probability: {payload.scam_probability}%.\n"
         f"Reasons: {', '.join(payload.reasons)}\n"
         f"Content:\n{payload.text}\n"
     )
+
+
+async def gemini_explain(payload: ExplainRequest) -> str:
+    """Generate an explanation using Google Gemini API with retry logic."""
+    if not GEMINI_API_KEY:
+        return fallback_explanation(payload)
+    prompt = _build_explain_prompt(payload)
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+        f"?key={GEMINI_API_KEY}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await retry_async(
+                client.post,
+                url,
+                headers={"Content-Type": "application/json"},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                max_retries=2,
+                initial_backoff=1.0,
+            )
+            if response is None:
+                return fallback_explanation(payload)
+            response.raise_for_status()
+            data = response.json()
+        candidates = data.get("candidates", [])
+        if candidates:
+            parts = candidates[0].get("content", {}).get("parts", [])
+            for part in parts:
+                if part.get("text"):
+                    return part["text"]
+    except Exception:
+        logger.warning("Gemini explanation failed, falling back", exc_info=True)
+    return fallback_explanation(payload)
+
+
+async def openai_explain(payload: ExplainRequest) -> str:
+    """Generate an explanation using OpenAI API with retry logic."""
+    if not OPENAI_API_KEY:
+        return fallback_explanation(payload)
+    prompt = _build_explain_prompt(payload)
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await retry_async(
@@ -64,6 +104,15 @@ async def openai_explain(payload: ExplainRequest) -> str:
         return output_text or fallback_explanation(payload)
     except Exception:
         return fallback_explanation(payload)
+
+
+async def explain_text(payload: ExplainRequest) -> str:
+    """Generate an explanation — prefers Gemini, falls back to OpenAI, then heuristic."""
+    if GEMINI_API_KEY:
+        return await gemini_explain(payload)
+    if OPENAI_API_KEY:
+        return await openai_explain(payload)
+    return fallback_explanation(payload)
 
 
 async def score_text_model_api(text: str) -> dict[str, float] | None:

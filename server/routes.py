@@ -17,7 +17,7 @@ from fastapi import (
 )
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
-from ai import openai_explain
+from ai import explain_text
 from campaign_intel import campaign_metrics, get_all_campaigns, init_campaigns
 from config import WHATSAPP_VERIFY_TOKEN
 from db import (
@@ -210,7 +210,7 @@ def register_routes(app):
 
     @app.post("/explain", response_model=ExplainResponse)
     async def explain(payload: ExplainRequest) -> ExplainResponse:
-        explanation = await openai_explain(payload)
+        explanation = await explain_text(payload)
         return ExplainResponse(explanation=explanation)
 
     @app.get("/metrics")
