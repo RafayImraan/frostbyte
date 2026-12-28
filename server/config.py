@@ -90,7 +90,7 @@ OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
 
 # Google Gemini (replacement for OpenAI explanation).
 GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY") or None
-GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 URLHAUS_TTL: int = int(os.getenv("URLHAUS_TTL", "3600"))
 VT_TTL: int = int(os.getenv("VT_TTL", "3600"))
