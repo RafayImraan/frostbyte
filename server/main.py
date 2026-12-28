@@ -161,6 +161,8 @@ async def csrf_middleware(request: Request, call_next):
 
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
     if API_KEY:
         path = request.url.path
         if path not in ("/docs", "/openapi.json", "/redoc", "/health", "/health/ready", "/webhooks/whatsapp"):
